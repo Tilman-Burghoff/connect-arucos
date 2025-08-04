@@ -30,8 +30,9 @@ for k in range(10):
 
 
     # solve positions
-    komo = ry.KOMO(C, 2, 1, 5, True) # what is kOrder?
-    komo.addControlObjective([], 0, 1e-0)
+    komo = ry.KOMO(C, 2, 1, 1, True) # what is kOrder?
+    komo.addControlObjective([], 0, 1e-1)
+    komo.addControlObjective([], 1, 1e0)
 
     # Feasibility Constraints
     komo.addObjective([], ry.FS.accumulatedCollisions, [], ry.OT.eq)
