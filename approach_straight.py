@@ -3,6 +3,7 @@ import numpy as np
 import time
 import pprint
 
+OBJECTIVE_ORDER = 2
 DISTANCE_BEFORE_FINAL_APPROACH = .1
 MATCH_ROTATION = True
 BREAK_BEFORE_FINAL_APPROACH = True
@@ -34,8 +35,7 @@ for k in range(10):
     # solve positions
     komo = ry.KOMO(C, 5, 10, 2, True) # what is kOrder?
     komo.addControlObjective([], 0, 1e-1)
-    #komo.addControlObjective([], 2, 1e0)
-    komo.addControlObjective([], 1, 1e0)
+    komo.addControlObjective([], OBJECTIVE_ORDER, 1e0)
 
     # Feasibility Constraints
     komo.addObjective([], ry.FS.accumulatedCollisions, [], ry.OT.eq)
@@ -47,7 +47,7 @@ for k in range(10):
     # arrive at goal 
     komo.addObjective([5], ry.FS.positionDiff, ['l_gripper', 'goal'], ry.OT.eq, [1e1]) 
     # keep xy aligned in final approach
-    komo.addObjective([4,5], ry.FS.positionDiff, ['goal','l_gripper'], ry.OT.eq, [1e2, 1e2, 0]) 
+    komo.addObjective([4,5], ry.FS.positionDiff, ['goal','l_gripper'], ry.OT.eq, [[1e2, 0, 0],[0, 1e2, 0]]) 
 
     # orientation
     # orient gripper to point downwards before last approach
