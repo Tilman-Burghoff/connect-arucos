@@ -1,12 +1,17 @@
+"""
+This is a first experiment for the onboarding project. This code controls a panda arm 
+to approach a point on the table, while making sure that the last 20% of the approach is straight.
+"""
+
 import robotic as ry
 import numpy as np
 import time
 import pprint
 
-OBJECTIVE_ORDER = 2
-DISTANCE_BEFORE_FINAL_APPROACH = .1
-MATCH_ROTATION = True
-BREAK_BEFORE_FINAL_APPROACH = True
+OBJECTIVE_ORDER = 2 # order of objective function
+MIN_DISTANCE_FINAL_APPROACH = .1 # minimum length for the straight down approach
+MATCH_ROTATION = True # Whether the goals rotation is matched by the finger
+BREAK_BEFORE_FINAL_APPROACH = True # briefly stop (ie q_dot = 0) before the straight down approach
 
 ry.params_add({'botsim/verbose': 0})
 
@@ -33,7 +38,7 @@ for k in range(10):
 
 
     # solve positions
-    komo = ry.KOMO(C, 5, 10, 2, True) # what is kOrder?
+    komo = ry.KOMO(C, 5, 10, 2, True)
     komo.addControlObjective([], 0, 1e-1)
     komo.addControlObjective([], OBJECTIVE_ORDER, 1e0)
 
@@ -43,7 +48,7 @@ for k in range(10):
 
     # position
     # be above goal
-    komo.addObjective([1,4], ry.FS.positionDiff, ['goal','l_gripper'], ry.OT.ineq, [0,0,1e1], [0,0,-DISTANCE_BEFORE_FINAL_APPROACH]) 
+    komo.addObjective([1,4], ry.FS.positionDiff, ['goal','l_gripper'], ry.OT.ineq, [0,0,1e1], [0,0,-MIN_DISTANCE_FINAL_APPROACH]) 
     # arrive at goal 
     komo.addObjective([5], ry.FS.positionDiff, ['l_gripper', 'goal'], ry.OT.eq, [1e1]) 
     # keep xy aligned in final approach
