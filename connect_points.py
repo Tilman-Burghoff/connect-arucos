@@ -1,0 +1,88 @@
+import robotic as ry
+import numpy as np
+import pprint
+
+OBJECTIVE_ORDER = 1
+NUM_MARKERS = 4
+DISTANCE_TO_TABLE = 0.01 # small distance to be collision free
+BREAK_AT_MARKERS = True  # whether to break at each marker
+
+
+ry.params_add({'botsim/verbose': 0})
+
+C = ry.Config()
+C.addFile(ry.raiPath('../rai-robotModels/scenarios/pandaSingle.g'))
+for i in range(NUM_MARKERS):
+    marker = C.addFrame(f"marker_{i}")
+    marker.setShape(ry.ST.marker, [.2])
+    markerRot = np.random.randint(0,360)
+    markerPos = np.random.random(2) * np.array([1,.5]) - np.array([.5,0])
+    marker.setPoseByText(f"E(0 0 {markerRot}")
+    marker.setPosition(list(markerPos)+[0.65])
+
+qHome = C.getJointState()
+C.view()
+
+# solve ik to place finger at marker 1
+komo = ry.KOMO(C, 1,1,0, True)
+komo.addControlObjective([], 0, 1e1)
+komo.addObjective([], ry.FS.accumulatedCollisions, [], ry.OT.eq)
+komo.addObjective([], ry.FS.jointLimits, [], ry.OT.ineq)
+komo.addObjective([], ry.FS.positionDiff, ["marker_0", "l_gripper"], ry.OT.eq, [1,1,1], [0,0,-DISTANCE_TO_TABLE])
+komo.addObjective([], ry.FS.scalarProductXZ, ["table", "l_gripper"], ry.OT.eq)
+komo.addObjective([], ry.FS.scalarProductYZ, ["table", "l_gripper"], ry.OT.eq)
+
+solver = ry.NLP_Solver(komo.nlp(), verbose=-1)
+ret = solver.solve()
+if not ret.feasible:
+    exit()
+
+komo.set_viewer(C.get_viewer())
+komo.view(False)
+
+qStart = komo.getPath()
+C.setJointState(qStart)
+
+# generate path
+komo = ry.KOMO(C, NUM_MARKERS, 10, 2, True)
+komo.addControlObjective([], 0, 1e-1)
+komo.addControlObjective([], OBJECTIVE_ORDER, 1e1)
+
+komo.addObjective([], ry.FS.accumulatedCollisions, [], ry.OT.eq)
+komo.addObjective([], ry.FS.jointLimits, [], ry.OT.ineq)
+
+#keep in contact with table and pointed downwards
+komo.addObjective([], ry.FS.positionDiff, ["l_gripper", "marker_0"], ry.OT.eq, [0,0,1e1], [DISTANCE_TO_TABLE])
+komo.addObjective([], ry.FS.scalarProductXZ, ["table", "l_gripper"], ry.OT.eq)
+komo.addObjective([], ry.FS.scalarProductYZ, ["table", "l_gripper"], ry.OT.eq)
+
+# visit markers
+for i in range(NUM_MARKERS):
+    komo.addObjective([i+1], ry.FS.positionDiff, ["l_gripper", f"marker_{i}"], ry.OT.eq, [1,1,0])
+    if BREAK_AT_MARKERS:
+        komo.addObjective([i+1], ry.FS.jointState, [], ry.OT.eq, [1e1], order=1)
+
+komo.addObjective([NUM_MARKERS+1], ry.FS.jointState, [], ry.OT.eq, [1e1], order=1)
+
+solver = ry.NLP_Solver(komo.nlp(), verbose=0)
+ret = solver.solve()
+
+print(f"feasible: {ret.feasible}")
+
+if not ret.feasible:
+    pprint.pp(komo.report(), depth=2)
+    pprint.pp(solver.reportLagrangeGradients(komo.getFeatureNames()), depth=2)
+
+komo.set_viewer(C.get_viewer())
+komo.view(True)
+
+path = komo.getPath()
+
+C.setJointState(qHome)
+bot = ry.BotOp(C, useRealRobot=False)
+bot.gripperMove(ry._left, width=.01, speed=.2)
+bot.moveTo(qStart.squeeze())
+bot.wait(C)
+bot.move(path, [2*NUM_MARKERS])
+bot.wait(C, forKeyPressed=False, forTimeToEnd=True)
+C.view(True)
