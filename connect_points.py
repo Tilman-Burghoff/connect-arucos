@@ -2,7 +2,7 @@ import robotic as ry
 import numpy as np
 import pprint
 
-OBJECTIVE_ORDER = 1
+OBJECTIVE_ORDER = 2
 NUM_MARKERS = 4
 DISTANCE_TO_TABLE = 0.01 # small distance to be collision free
 BREAK_AT_MARKERS = True  # whether to break at each marker
@@ -46,13 +46,13 @@ C.setJointState(qStart)
 # generate path
 komo = ry.KOMO(C, NUM_MARKERS, 10, 2, True)
 komo.addControlObjective([], 0, 1e-1)
-komo.addControlObjective([], OBJECTIVE_ORDER, 1e1)
+komo.addControlObjective([], OBJECTIVE_ORDER, 1)
 
 komo.addObjective([], ry.FS.accumulatedCollisions, [], ry.OT.eq)
 komo.addObjective([], ry.FS.jointLimits, [], ry.OT.ineq)
 
 #keep in contact with table and pointed downwards
-komo.addObjective([], ry.FS.positionDiff, ["l_gripper", "marker_0"], ry.OT.eq, [0,0,1e1], [DISTANCE_TO_TABLE])
+komo.addObjective([], ry.FS.positionDiff, ["l_gripper", "marker_0"], ry.OT.eq, [0,0,1], [DISTANCE_TO_TABLE])
 komo.addObjective([], ry.FS.scalarProductXZ, ["table", "l_gripper"], ry.OT.eq)
 komo.addObjective([], ry.FS.scalarProductYZ, ["table", "l_gripper"], ry.OT.eq)
 
@@ -60,9 +60,9 @@ komo.addObjective([], ry.FS.scalarProductYZ, ["table", "l_gripper"], ry.OT.eq)
 for i in range(NUM_MARKERS):
     komo.addObjective([i+1], ry.FS.positionDiff, ["l_gripper", f"marker_{i}"], ry.OT.eq, [1,1,0])
     if BREAK_AT_MARKERS:
-        komo.addObjective([i+1], ry.FS.jointState, [], ry.OT.eq, [1e1], order=1)
-
-komo.addObjective([NUM_MARKERS+1], ry.FS.jointState, [], ry.OT.eq, [1e1], order=1)
+        komo.addObjective([i+1], ry.FS.jointState, [], ry.OT.eq, order=1)
+if not BREAK_AT_MARKERS:
+    komo.addObjective([NUM_MARKERS], ry.FS.jointState, [], ry.OT.eq, order=1)
 
 solver = ry.NLP_Solver(komo.nlp(), verbose=0)
 ret = solver.solve()
