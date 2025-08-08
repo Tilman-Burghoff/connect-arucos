@@ -2,11 +2,13 @@ import robotic as ry
 import numpy as np
 import pprint
 
-OBJECTIVE_ORDER = 2
+OBJECTIVE_ORDER = 1
 NUM_MARKERS = 4
 DISTANCE_TO_TABLE = 0.01 # small distance to be collision free
-BREAK_AT_MARKERS = True  # whether to break at each marker
+BREAK_AT_MARKERS = False  # whether to break at each marker
 STRAIGHT_LINE = True
+USE_CONSTANT_EE_SPEED = False
+EE_SPEED = .1 # speed of end effector in m/s
 
 
 ry.params_add({'botsim/verbose': 0})
@@ -89,11 +91,24 @@ komo.view(True)
 
 path = komo.getPath()
 
+timing = [2*NUM_MARKERS] # fallback if USE_CONSTANT_EE_SPEED is False
+
+if USE_CONSTANT_EE_SPEED:
+    # compute timings
+    timing = np.array([])
+    for i in range(NUM_MARKERS-1):
+        dist = np.linalg.norm(coordinates[i+1] - coordinates[i])
+        time = dist / EE_SPEED
+        starttime = (timing[-1] if timing.size > 0 else 0) + 0.1 * time
+        endtime = starttime + time
+        timing = np.concatenate([timing, np.linspace(starttime, endtime, 10)])
+
+
 C.setJointState(qHome)
 bot = ry.BotOp(C, useRealRobot=False)
 bot.gripperMove(ry._left, width=.01, speed=.2)
 bot.moveTo(qStart.squeeze())
 bot.wait(C)
-bot.move(path, [2*NUM_MARKERS])
+bot.move(path, timing)
 bot.wait(C, forKeyPressed=False, forTimeToEnd=True)
 C.view(True)
