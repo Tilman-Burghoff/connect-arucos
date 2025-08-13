@@ -12,11 +12,17 @@ aruco_6x6 = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_6X6_250)
 
 class ArucoTracker():
     """
-    Wrapper around cv2.aruco to track aruco markers 
-    by using the rgb and points output of a rgb-d camera.
+    Track aruco markers by using the output of a rgb-d camera.
 
-    Positions are updated every time a marker is discovered with a smoothing low-pass filter.
-    The class returns the center position of each marker.
+    Positions are updated every time a marker is discovered.
+    Track markers by using the track_markers method.
+
+    Marker positions can be accessed by their id (tracker[id]). This returns None
+    if the marker was not observed so far.
+    Alternativly, marker_positions provides a dictionary of all known marker positions.
+    last_seen_marker_ids contains the marker ids that were seen in the
+    last frame containing markers.
+
     Args:
         C: The configuration object.
         camera_frame: The camera frame to use.
@@ -41,10 +47,10 @@ class ArucoTracker():
             self.camera_frame = C.getFrame(camera_frame)
         self.aruco_dict = marker_dict
         self.position_smoothing = position_smoothing
-        self.momentum = momentum
+        self.momentum = momentum # TODO: better name for momentum?
         self.marker_visits = dict() # used to calculate the average
         self.marker_positions = dict()
-        # TODO: better name for momentum?
+        self.last_seen_marker_ids = []
 
     def _camera_to_global_pos(self, position):
         """Transforms a position in camera coordinates to global coordinates."""
@@ -93,5 +99,48 @@ class ArucoTracker():
             for corner, id in zip(corners, ids):
                 position = self._calculate_marker_position(corner, points)
                 self._update_marker(id, position)
+            self.last_seen_marker_ids = list(ids.flatten())
+            return list(ids.flatten())
 
-        return list(ids.flatten()) if ids is not None else []
+        return []
+
+    def __getitem__(self, item: int) -> np.ndarray | None:
+        """Returns the position of the marker with the given id
+        if it was tracked and None otherwise."""
+        return self.marker_positions.get(item, None)
+
+
+def tag_markers(C, marker_dict):
+    """places a frame at every marker, used for demo."""
+    for marker_id, position in marker_dict.items():
+        frame = C.addFrame(f"marker_{marker_id}")
+        frame.setShape(ry.ST.marker, [.2])
+        frame.setPosition(position)
+
+
+if __name__ == "__main__":
+    # small example showing the tracked markers
+    
+    smoothing = Smoothing.LAST # change to AVERAGE or MOMENTUM to see the difference
+    
+    C = ry.Config()
+    C.addFile(ry.raiPath('scenarios/pandaSingle_camera.g'))
+
+    bot = ry.BotOp(C, True)
+
+    pclFrame = C.addFrame('pcl', 'l_cameraWrist')
+
+    bot.hold(floating=True, damping=False)
+
+    tracker = ArucoTracker(C, smoothing = Smoothing.LAST)
+
+    while bot.getKeyPressed()!=ord('q'):
+        rgb, depth, points = bot.getImageDepthPcl('l_cameraWrist')
+
+        pclFrame.setPointCloud(points, rgb)
+
+        tracker.track_markers(rgb, points)
+
+        tag_markers(C, tracker.marker_positions)
+
+        bot.sync(C, .1, 'ArucoTracker demo')
