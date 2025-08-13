@@ -1,0 +1,1 @@
+Copy pandaSingle_camera.g into \[raiPath\]/scenarios
