@@ -11,9 +11,9 @@ class FindAndTouchMarkers:
         print(ry.raiPath(''))
         self.C.addFile(ry.raiPath('scenarios/pandaSingle_camera.g'))
 
-        # self.bot = ry.BotOp(self.C, False)
+        self.bot = ry.BotOp(self.C, False)
 
-        self.C.addFrame('pcl', 'l_cameraWrist')
+        self.pcl = self.C.addFrame('pcl', 'l_cameraWrist')
 
         self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.AVERAGE)
 
@@ -79,6 +79,8 @@ class FindAndTouchMarkers:
         komo.set_viewer(self.C.get_viewer())
         komo.view(True)
 
+        self.searchPath = komo.getPath()
+
         # Demo, TODO remove for real robot
         for q in komo.getPath():
             self.C.setJointState(q)
@@ -86,10 +88,26 @@ class FindAndTouchMarkers:
             self.C.view()
         self.C.view(True)
 
+
+    def search(self):
+        self.bot.move(self.searchPath)
+        while self.tracker[1] is None:
+            rgb, depth, points = self.bot.getImageDepthPcl('l_cameraWrist')
+
+            self.tracker.track_markers(rgb, points)
+
+            self.pcl.setPointCloud(points, rgb)
+
+            self.bot.sync(self.C, .1, 'Searching')
+
+        self.bot.stop(self.C)
+        self.bot.sync(self.C, .1, 'Improving Marker Position')
+        # TODO Move bot closer to marker to get better measurements (is this necessary?)
+
 def main():
     program = FindAndTouchMarkers()
     program.get_search_path()
-
+    
 
 if __name__ == "__main__":
     main()
