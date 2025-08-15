@@ -135,3 +135,36 @@ def approach_straight(C, target_name, min_dist_final_approach=.1):
     komo.addObjective([2], ry.FS.jointState, [], ry.OT.eq, [1e1], order=1)
 
     return komo
+
+
+@_komo_wrapper
+def connect_points(C: ry.Config, markers: list[str]):
+    komo = ry.KOMO(C, len(markers), 10, 1, True)
+    komo.addControlObjective([], 0, 1e-1)
+    komo.addControlObjective([], 1, 1)
+
+    komo.addObjective([], ry.FS.accumulatedCollisions, [], ry.OT.eq)
+    komo.addObjective([], ry.FS.jointLimits, [], ry.OT.ineq)
+
+    #keep in contact with table and pointed downwards
+    komo.addObjective([], ry.FS.positionDiff, ["l_gripper", markers[0]], ry.OT.eq, [0,0,1], [.01])
+    komo.addObjective([], ry.FS.scalarProductXZ, ["table", "l_gripper"], ry.OT.eq)
+    komo.addObjective([], ry.FS.scalarProductYZ, ["table", "l_gripper"], ry.OT.eq)
+
+    # visit markers
+    for i, (marker, next_marker) in enumerate(zip(markers[:-1], markers[1:])):
+        komo.addObjective([i+1], ry.FS.positionDiff, ["l_gripper", marker], ry.OT.eq, [1,1,0])
+        komo.addObjective([i+1], ry.FS.jointState, [], ry.OT.eq, order=1)
+        position = C.getFrame(marker).getPosition()[:2]
+        next_position = C.getFrame(marker).getPosition()[:2]
+        line_vec = next_position - position
+        projection = np.outer(line_vec, line_vec)/np.inner(line_vec, line_vec)
+        orthogonal = np.eye(2) - projection
+        target = np.concat([position, [0]]) 
+        scale = np.hstack([orthogonal, np.zeros((2,1))])
+        komo.addObjective([i,i+1], ry.FS.position, ["l_gripper"], ry.OT.eq, scale, target)
+            
+    komo.addObjective([len(markers)], ry.FS.positionDiff, ["l_gripper", markers[-1]], ry.OT.eq, [1,1,0])
+    komo.addObjective([len(markers)], ry.FS.jointState, [], ry.OT.eq, order=1) # always break at last marker
+
+    return komo
