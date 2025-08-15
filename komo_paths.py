@@ -41,7 +41,7 @@ def search_path(C):
     # search path consists of 2 circles at constant height
     komo.addObjective([1,6], ry.FS.position, ['l_gripper'], ry.OT.eq, [0,0,1], [0, 0, 1])
     # big circle
-    komo.addObjective([1,3], ry.FS.negDistance, ['l_gripper', 'l_panda_base'], ry.OT.eq, [1], [-.9])
+    komo.addObjective([1,3], ry.FS.negDistance, ['l_gripper', 'l_panda_base'], ry.OT.eq, [1], [-.85])
     #komo.addObjective([1], ry.FS.jointState, [], ry.OT.eq, order=1)
     # small circle
     komo.addObjective([4,6], ry.FS.negDistance, ['l_gripper', 'l_panda_base'], ry.OT.eq, [1], [-0.65])
