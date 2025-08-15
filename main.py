@@ -37,20 +37,38 @@ class FindAndTouchMarkers:
             self.bot.sync(self.C, .1, f'Searching for {id}')
 
         self.bot.stop(self.C)
-        tag_markers(self.C, self.tracker.marker_positions[id])
+        tag_markers(self.C, self.tracker.marker_positions)
+        self.C.view()
+
+    
+    def search(self, search_path):
+        self.bot.move(search_path, [20])
+        self.tracker.position_smoothing = Smoothing.AVERAGE
+        while self.bot.getTimeToEnd() > 0:
+            rgb, depth, points = self.bot.getImageDepthPcl('l_cameraWrist')
+
+            visible = self.tracker.track_markers(rgb, points)
+
+            self.pcl.setPointCloud(points, rgb)
+
+            self.bot.sync(self.C, .1, f'Searching Table\nVisible Ids: {visible}')
+
+            tag_markers(self.C, self.tracker.marker_positions)
+
+        self.bot.stop(self.C)
         self.C.view()
 
 
-    def improve_tracking(self, times, start_height=0.35, end_height=0.3):
+    def improve_tracking(self, id, times, start_height=0.35, end_height=0.3):
         for i in range(times):
             height = start_height + (end_height - start_height) * (i/times)
-            q_above_target = komo_paths.look_at_target(self.C, self.tracker[1], height=height)[0]
+            q_above_target = komo_paths.look_at_target(self.C, self.tracker[id], height=height)[0]
             self.bot.moveTo(q_above_target)
             rgb, _, points = self.bot.getImageDepthPcl('l_cameraWrist')
             self.tracker.track_markers(rgb, points)
             tag_markers(self.C, self.tracker.marker_positions)
             self.pcl.setPointCloud(points, rgb)
-            self.bot.sync(self.C, .1, 'Improving Marker Position')
+            self.bot.sync(self.C, .1, f'Improving Marker {id} Position')
             self.tracker.position_smoothing = Smoothing.AVERAGE # hacky solution TODO improve
             time.sleep(0.1)
 
@@ -61,13 +79,13 @@ class FindAndTouchMarkers:
 
     def run(self):
         search_path = komo_paths.search_path(self.C, verbose=True)
-        self.search_for(1,search_path)
-        self.improve_tracking(times=10)
+        self.search(search_path)
+        self.improve_tracking(1, times=10)
         self.bot.home(self.C)
         approach_path = komo_paths.approach_straight(self.C, 'marker_1')
         self.bot.move(approach_path, [10])
         self.C.view(True)
-        self.C.eval(ry.FS.position, )
+        self.bot.home(self.C)
 
 
 
