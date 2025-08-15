@@ -24,9 +24,14 @@ camera(world): {
  focalLength: 0.895, width: 640, height: 360, zRange: [.5, 100]
 }
 
-
-l_cameraWrist(l_panda_joint7): {
- Q: [0.00879568, 0.0708636, 0.172232, 0.372408, 0.0070583, 0.00238843, -0.928039],
+l_cameraWrist_o(l_gripper): {
+ Q: [ 0.03056593, -0.0509864, 0.04855423, 0.02046703, 0.0075157, 0.99956733, -0.01974268],
  shape: camera, size: [.1],
- focalLength: 0.895, width: 640, height: 360, zRange: [.1, 10]
+ focalLength: 0.495, width: 640, height: 360, zRange: [.1, 10]
+}
+
+l_cameraWrist(l_cameraWrist_o): {
+ Q: "t(0.0325 .0 0.)",
+ shape: camera, size: [.1],
+ focalLength: 0.495, width: 640, height: 360, zRange: [.01, 10]
 }
