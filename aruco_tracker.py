@@ -96,7 +96,7 @@ class ArucoTracker():
         corners, ids, _ = cv2.aruco.detectMarkers(rgb, self.aruco_dict)
 
         if ids is not None:
-            for corner, id in zip(corners, ids):
+            for corner, id in zip(corners, ids.flatten()):
                 position = self._calculate_marker_position(corner, points)
                 self._update_marker(id, position)
             self.last_seen_marker_ids = list(ids.flatten())
@@ -132,7 +132,7 @@ if __name__ == "__main__":
 
     bot.hold(floating=True, damping=False)
 
-    tracker = ArucoTracker(C, smoothing = Smoothing.LAST)
+    tracker = ArucoTracker(C, position_smoothing=Smoothing.LAST)
 
     while bot.getKeyPressed()!=ord('q'):
         rgb, depth, points = bot.getImageDepthPcl('l_cameraWrist')
