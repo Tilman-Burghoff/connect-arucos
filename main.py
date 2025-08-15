@@ -25,20 +25,19 @@ class FindAndTouchMarkers:
         print(self.C.getFrameNames())
 
 
-    def search(self, search_path):
+    def search_for(self, id, search_path):
         self.bot.move(search_path, [20])
-        while self.tracker[1] is None:
+        while self.tracker[id] is None:
             rgb, depth, points = self.bot.getImageDepthPcl('l_cameraWrist')
 
             self.tracker.track_markers(rgb, points)
 
             self.pcl.setPointCloud(points, rgb)
 
-            self.bot.sync(self.C, .1, 'Searching')
+            self.bot.sync(self.C, .1, f'Searching for {id}')
 
         self.bot.stop(self.C)
-        self.bot.wait(self.C)
-        tag_markers(self.C, self.tracker.marker_positions)
+        tag_markers(self.C, self.tracker.marker_positions[id])
         self.C.view()
 
 
@@ -53,6 +52,7 @@ class FindAndTouchMarkers:
             self.pcl.setPointCloud(points, rgb)
             self.bot.sync(self.C, .1, 'Improving Marker Position')
             self.tracker.position_smoothing = Smoothing.AVERAGE # hacky solution TODO improve
+            time.sleep(0.1)
 
         self.bot.stop(self.C)
         self.bot.wait(self.C)
@@ -61,13 +61,13 @@ class FindAndTouchMarkers:
 
     def run(self):
         search_path = komo_paths.search_path(self.C, verbose=True)
-        self.search(search_path)
-        self.C.view()
-        self.bot.wait(self.C)
+        self.search_for(1,search_path)
         self.improve_tracking(times=10)
-        q_point = komo_paths.touch_point(self.C, "marker_1")[0]
-        self.bot.moveTo(q_point, 1)
+        self.bot.home(self.C)
+        approach_path = komo_paths.approach_straight(self.C, 'marker_1')
+        self.bot.move(approach_path, [10])
         self.C.view(True)
+        self.C.eval(ry.FS.position, )
 
 
 

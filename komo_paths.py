@@ -105,3 +105,33 @@ def touch_point(C, target_name):
     komo.addObjective([], ry.FS.scalarProductYZ, ['world','l_gripper'], ry.OT.eq, [1], [0])
 
     return komo
+
+@_komo_wrapper
+def approach_straight(C, target_name, min_dist_final_approach=.1):
+
+    # solve positions
+    komo = ry.KOMO(C, 2, 10, 2, True)
+    komo.addControlObjective([], 0, 1e-1)
+    komo.addControlObjective([], 2, 1e0)
+
+    # Feasibility Constraints
+    komo.addObjective([], ry.FS.accumulatedCollisions, [], ry.OT.eq)
+    komo.addObjective([], ry.FS.jointLimits, [], ry.OT.ineq)
+
+    # position
+    # be above goal
+    komo.addObjective([0,1], ry.FS.positionDiff, [target_name,'l_gripper'], ry.OT.ineq, [0,0,1e1], [0,0,-min_dist_final_approach]) 
+    # arrive at goal 
+    komo.addObjective([2], ry.FS.positionDiff, ['l_gripper', target_name], ry.OT.eq, [1e1], [0,0,0.01]) 
+    # keep xy aligned in final approach
+    komo.addObjective([1,2], ry.FS.positionDiff, [target_name,'l_gripper'], ry.OT.eq, [[1e2, 0, 0],[0, 1e2, 0]]) 
+
+    # orientation
+    # orient gripper to point downwards before last approach
+    komo.addObjective([1,2], ry.FS.scalarProductXZ, ['world','l_gripper'], ry.OT.eq, [1e1], [0]) 
+    komo.addObjective([1,2], ry.FS.scalarProductYZ, ['world','l_gripper'], ry.OT.eq, [1e1], [0])
+    # speed
+    komo.addObjective([1], ry.FS.jointState, [], ry.OT.eq, [1e1], order=1)
+    komo.addObjective([2], ry.FS.jointState, [], ry.OT.eq, [1e1], order=1)
+
+    return komo
