@@ -8,13 +8,21 @@ table (origin): { Q: [0, 0, -.05], shape: ssBox, size: [2.3, 1.24, .1, .02], col
 ## two pandas
 Prefix: "l_"
 Include: <../panda/panda.g>
+Prefix: "r_"
+Include: <../panda/panda.g>
 Prefix: False
 
 ## position them on the table
 Edit l_panda_base (origin): { Q: "t(-.4 -.3 .0) d(90 0 0 1)", motors, joint: rigid }
+Edit r_panda_base (origin): { Q: "t( .4 -.3 .0) d(90 0 0 1)", motors, joint: rigid }
+
+## copied from pandasTable_calibrated
+Edit l_panda_base: { Q: "[-0.4, -0.3, 0, 0.707107, 0, 0, 0.707107]" }
+Edit r_panda_base: { Q: "[0.402336, -0.298259, 0, 0.708997, 0, 0, 0.705212]" }
 
 ## make gripper dofs inactive (unselected)
 Edit l_panda_finger_joint1: { joint_active: False }
+Edit r_panda_finger_joint1: { joint_active: False }
 
 ### cameras
 

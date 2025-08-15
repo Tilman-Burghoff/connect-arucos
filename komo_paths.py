@@ -23,7 +23,7 @@ def _komo_wrapper(komo_path):
         if q_start is not None:
             C.setJointState(q_current)
         
-        return komo.getPath()
+        return komo.getPath(), ret.feasible
     return wrapper
 
 

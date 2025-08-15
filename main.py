@@ -5,8 +5,9 @@ import cv2.aruco
 from aruco_tracker import ArucoTracker, Smoothing, tag_markers
 import pprint
 import komo_paths
+import sys
 
-USE_REAL_ROBOT = True
+USE_REAL_ROBOT = False
 
 class FindAndTouchMarkers:
     def __init__(self):
@@ -62,7 +63,7 @@ class FindAndTouchMarkers:
     def improve_tracking(self, id, times, start_height=0.35, end_height=0.3):
         for i in range(times):
             height = start_height + (end_height - start_height) * (i/times)
-            q_above_target = komo_paths.look_at_target(self.C, self.tracker[id], height=height)[0]
+            q_above_target, _ = komo_paths.look_at_target(self.C, self.tracker[id], height=height)[0]
             self.bot.moveTo(q_above_target)
             rgb, _, points = self.bot.getImageDepthPcl('l_cameraWrist')
             self.tracker.track_markers(rgb, points)
@@ -78,21 +79,25 @@ class FindAndTouchMarkers:
 
 
     def run(self):
-        search_path = komo_paths.search_path(self.C, verbose=True)
+        search_path, feasible = komo_paths.search_path(self.C, verbose=True)
+        if not feasible:
+            return 1
         self.search(search_path)
         self.improve_tracking(1, times=10)
         self.bot.home(self.C)
-        approach_path = komo_paths.approach_straight(self.C, 'marker_1')
+        approach_path, _ = komo_paths.approach_straight(self.C, 'marker_1')
         self.bot.move(approach_path, [10])
         self.C.view(True)
         self.bot.home(self.C)
+        return 0
 
 
 
 def main():
     program = FindAndTouchMarkers()
-    program.run()
+    return program.run()
+
     
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
