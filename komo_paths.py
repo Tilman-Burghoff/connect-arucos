@@ -162,7 +162,7 @@ def connect_points(C: ry.Config, markers: list[str]):
         orthogonal = np.eye(2) - projection
         target = np.concat([position, [0]]) 
         scale = np.hstack([orthogonal, np.zeros((2,1))])
-        komo.addObjective([i,i+1], ry.FS.position, ["l_gripper"], ry.OT.eq, scale, target)
+        komo.addObjective([i+1,i+2], ry.FS.position, ["l_gripper"], ry.OT.eq, scale, target)
             
     komo.addObjective([len(markers)], ry.FS.positionDiff, ["l_gripper", markers[-1]], ry.OT.eq, [1,1,0])
     komo.addObjective([len(markers)], ry.FS.jointState, [], ry.OT.eq, order=1) # always break at last marker
