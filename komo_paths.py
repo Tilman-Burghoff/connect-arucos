@@ -41,10 +41,10 @@ def search_path(C):
     # search path consists of 2 circles at constant height
     komo.addObjective([1,6], ry.FS.position, ['l_gripper'], ry.OT.eq, [0,0,1], [0, 0, 1])
     # big circle
-    komo.addObjective([1,3], ry.FS.negDistance, ['l_gripper', 'l_panda_base'], ry.OT.eq, [1], [-.85])
+    komo.addObjective([1,3], ry.FS.negDistance, ['l_gripper', 'l_panda_base'], ry.OT.eq, [1], [-.7])
     #komo.addObjective([1], ry.FS.jointState, [], ry.OT.eq, order=1)
     # small circle
-    komo.addObjective([4,6], ry.FS.negDistance, ['l_gripper', 'l_panda_base'], ry.OT.eq, [1], [-0.65])
+    komo.addObjective([4,6], ry.FS.negDistance, ['l_gripper', 'l_panda_base'], ry.OT.eq, [1], [-0.5])
 
     # to make sure we move in a half circle we want to be left of the robot at the start
     # then in front of it, the on its right
@@ -82,12 +82,26 @@ def look_at_target(C, target, height):
     komo = ry.KOMO(C, 1, 1, 0, True)
 
     above_target = target + np.array([0,0, height])
-    
     komo.addObjective([], ry.FS.jointState, [], ry.OT.sos, [1e-1], q0) #cost: close to 'current state'
-    komo.addObjective([], ry.FS.position, ['camera'], ry.OT.eq, [[1,0,0],[0,1,0]], above_target) 
+    komo.addObjective([], ry.FS.position, ['l_cameraWrist'], ry.OT.eq, np.eye(3), above_target) 
 
     # point camera downwards
     komo.addObjective([1,6], ry.FS.scalarProductXZ, ['world','l_gripper'], ry.OT.eq, [1])
     komo.addObjective([1,6], ry.FS.scalarProductYZ, ['world','l_gripper'], ry.OT.eq, [1])
+
+    return komo
+
+
+@_komo_wrapper
+def touch_point(C, target_name):
+    q0 = C.getJointState()
+    komo = ry.KOMO(C, 1, 1, 0, False) #one phase one time slice problem, with 'delta_t=1', order=0
+    komo.addObjective([], ry.FS.jointState, [], ry.OT.sos, [1e-1], q0) #cost: close to 'current state'
+    komo.addObjective([], ry.FS.accumulatedCollisions, [], ry.OT.eq, [1])
+    komo.addObjective([], ry.FS.jointLimits, [], ry.OT.ineq)
+    komo.addObjective([], ry.FS.positionDiff, ['l_gripper', target_name], ry.OT.eq, [1], [0,0,0.01]) #constraint: gripper position
+
+    komo.addObjective([], ry.FS.scalarProductXZ, ['world','l_gripper'], ry.OT.eq, [1], [0]) 
+    komo.addObjective([], ry.FS.scalarProductYZ, ['world','l_gripper'], ry.OT.eq, [1], [0])
 
     return komo
