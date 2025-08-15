@@ -2,7 +2,7 @@ import time
 import robotic as ry
 import numpy as np
 import cv2.aruco
-from aruco_tracker import ArucoTracker, Smoothing, tag_markers
+from aruco_tracker import ArucoTracker, Smoothing
 import pprint
 import komo_paths
 import sys
@@ -38,7 +38,7 @@ class FindAndTouchMarkers:
             self.bot.sync(self.C, .1, f'Searching for {id}')
 
         self.bot.stop(self.C)
-        tag_markers(self.C, self.tracker.marker_positions)
+        self.tracker.tag_markers(ids=id)
         self.C.view()
 
     
@@ -54,7 +54,7 @@ class FindAndTouchMarkers:
 
             self.bot.sync(self.C, .1, f'Searching Table\nVisible Ids: {visible}')
 
-            tag_markers(self.C, self.tracker.marker_positions)
+            self.tracker.tag_markers()
 
         self.bot.stop(self.C)
         self.C.view()
@@ -67,7 +67,7 @@ class FindAndTouchMarkers:
             self.bot.moveTo(q_above_target)
             rgb, _, points = self.bot.getImageDepthPcl('l_cameraWrist')
             self.tracker.track_markers(rgb, points)
-            tag_markers(self.C, self.tracker.marker_positions)
+            self.tracker.tag_markers()
             self.pcl.setPointCloud(points, rgb)
             self.bot.sync(self.C, .1, f'Improving Marker {id} Position')
             self.tracker.position_smoothing = Smoothing.AVERAGE # hacky solution TODO improve

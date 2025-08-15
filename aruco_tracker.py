@@ -20,8 +20,6 @@ class ArucoTracker():
     Marker positions can be accessed by their id (tracker[id]). This returns None
     if the marker was not observed so far.
     Alternativly, marker_positions provides a dictionary of all known marker positions.
-    last_seen_marker_ids contains the marker ids that were seen in the
-    last frame containing markers.
 
     Args:
         C: The configuration object.
@@ -50,7 +48,6 @@ class ArucoTracker():
         self.momentum = momentum # TODO: better name for momentum?
         self.marker_visits = dict() # used to calculate the average
         self.marker_positions = dict()
-        self.last_seen_marker_ids = []
 
     def _camera_to_global_pos(self, position):
         """Transforms a position in camera coordinates to global coordinates."""
@@ -99,10 +96,31 @@ class ArucoTracker():
             for corner, id in zip(corners, ids.flatten()):
                 position = self._calculate_marker_position(corner, points)
                 self._update_marker(id, position)
-            self.last_seen_marker_ids = list(ids.flatten())
             return list(ids.flatten())
 
         return []
+
+    def tag_markers(self,
+                    ids: int | list[int] | None = None,
+                    name: str = "marker",
+                    shape: ry.ST = ry.ST.marker):
+        """places a frame at every marker.
+
+        Args:
+            ids: List of Ids to tag, if None, tags all known markers
+            name: The name of the frames. Frames are named name_id.
+            shape: The shape of the frames to create.
+        """
+        if ids is None:
+            ids = self.marker_positions.keys()
+        elif type(ids) is int:
+            ids = [ids]
+        for marker_id in ids:
+            position = self.marker_positions.get(marker_id)
+            if position is not None:
+                frame = C.addFrame(f"{name}_{marker_id}")
+                frame.setShape(shape, [.2])
+                frame.setPosition(position)
 
     def __getitem__(self, item: int) -> np.ndarray | None:
         """Returns the position of the marker with the given id
@@ -110,12 +128,7 @@ class ArucoTracker():
         return self.marker_positions.get(item, None)
 
 
-def tag_markers(C, marker_dict):
-    """places a frame at every marker, used for demo."""
-    for marker_id, position in marker_dict.items():
-        frame = C.addFrame(f"marker_{marker_id}")
-        frame.setShape(ry.ST.marker, [.2])
-        frame.setPosition(position)
+
 
 
 if __name__ == "__main__":
@@ -141,6 +154,6 @@ if __name__ == "__main__":
 
         tracker.track_markers(rgb, points)
 
-        tag_markers(C, tracker.marker_positions)
+        tracker.tag_markers(name="marker", shape=ry.ST.marker)
 
         bot.sync(C, .1, 'ArucoTracker demo')
