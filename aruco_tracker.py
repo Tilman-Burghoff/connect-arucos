@@ -48,6 +48,7 @@ class ArucoTracker():
         self.momentum = momentum # TODO: better name for momentum?
         self.marker_visits = dict() # used to calculate the average
         self.marker_positions = dict()
+        self.marker_names = dict()
 
     def _camera_to_global_pos(self, position):
         """Transforms a position in camera coordinates to global coordinates."""
@@ -121,6 +122,43 @@ class ArucoTracker():
                 frame = C.addFrame(f"{name}_{marker_id}")
                 frame.setShape(shape, [.2])
                 frame.setPosition(position)
+                self.marker_names[marker_id] = f"{name}_{marker_id}"
+
+    def get_tracked_markers(self) -> list[int]:
+        """Returns a list of all tracked marker IDs."""
+        return list(self.marker_positions.keys())
+
+    def get_marker_names(self, ids: int | list[int]) -> str | None:
+        """
+        Returns the name of the marker if it was tagged.
+
+        Args:
+            id: The ID or list of IDs of the marker to get the name for.
+
+        Returns:
+            For a single ID the function returns the name of the marker if it was tagged, None otherwise.
+            For a list of IDs the function returns a list of names the names of tagged markers 
+            corresponding to the ids (empty if no markers where tagged).
+        """
+        if isinstance(ids, list):
+            return [self.marker_names[id] for id in ids if id in self.marker_names]
+        return self.marker_names.get(ids, None)
+
+    def drop_marker(self, id: int) -> bool:
+        """
+        Removes a marker from tracking.
+
+        Args:
+            id: The ID of the marker to remove.
+
+        Returns:
+            True if the marker was tracked beforehand, False otherwise.
+        """
+        if id in self.marker_positions:
+            del self.marker_positions[id]
+            del self.marker_visits[id]
+            return True
+        return False
 
     def __getitem__(self, item: int) -> np.ndarray | None:
         """Returns the position of the marker with the given id

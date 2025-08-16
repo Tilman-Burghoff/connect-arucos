@@ -19,7 +19,8 @@ class FindAndTouchMarkers:
 
         self.pcl = self.C.addFrame('pcl', 'l_cameraWrist')
 
-        self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.LAST)
+        # We use momentum because the first time a marker is seen the tracking is quite bad, but it improves quickly
+        self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.MOMENTUM) 
 
         self.C.addFrame("coords").setShape(ry.ST.marker, [.5])
 
@@ -29,14 +30,11 @@ class FindAndTouchMarkers:
     def search_for(self, id, search_path):
         self.bot.move(search_path, [20])
         while self.tracker[id] is None:
-            rgb, depth, points = self.bot.getImageDepthPcl('l_cameraWrist')
-
-            self.tracker.track_markers(rgb, points)
-
-            self.pcl.setPointCloud(points, rgb)
-
             self.bot.sync(self.C, .1, f'Searching for {id}')
-
+            rgb, depth, points = self.bot.getImageDepthPcl('l_cameraWrist')
+            self.tracker.track_markers(rgb, points)
+            self.pcl.setPointCloud(points, rgb)
+        
         self.bot.stop(self.C)
         self.tracker.tag_markers(ids=id)
         self.C.view()
@@ -46,47 +44,58 @@ class FindAndTouchMarkers:
         self.bot.move(search_path, [20])
         self.tracker.position_smoothing = Smoothing.AVERAGE
         while self.bot.getTimeToEnd() > 0:
+            self.bot.sync(self.C, 1, f'Searching Table\nVisible Ids: {visible}')
             rgb, depth, points = self.bot.getImageDepthPcl('l_cameraWrist')
-
             visible = self.tracker.track_markers(rgb, points)
-
             self.pcl.setPointCloud(points, rgb)
-
-            self.bot.sync(self.C, .1, f'Searching Table\nVisible Ids: {visible}')
-
             self.tracker.tag_markers()
 
         self.bot.stop(self.C)
         self.C.view()
 
 
-    def improve_tracking(self, id, times, start_height=0.35, end_height=0.3):
+    def improve_tracking(self, id, times, start_height=0.35, end_height=0.3) -> bool:
+        # check whether marker is accessible
+        q_above_target, feasible = komo_paths.look_at_target(self.C, self.tracker[id], height=start_height)
+        if not feasible:
+            self.tracker.drop_marker(id)
+            return False
+
         for i in range(times):
-            height = start_height + (end_height - start_height) * (i/times)
-            q_above_target, _ = komo_paths.look_at_target(self.C, self.tracker[id], height=height)[0]
-            self.bot.moveTo(q_above_target)
+            self.bot.moveTo(q_above_target[0])
+            self.bot.sync(self.C, .1, f'Improving Marker {id} Position')
+
             rgb, _, points = self.bot.getImageDepthPcl('l_cameraWrist')
             self.tracker.track_markers(rgb, points)
             self.tracker.tag_markers()
             self.pcl.setPointCloud(points, rgb)
-            self.bot.sync(self.C, .1, f'Improving Marker {id} Position')
-            self.tracker.position_smoothing = Smoothing.AVERAGE # hacky solution TODO improve
             time.sleep(0.1)
 
-        self.bot.stop(self.C)
-        self.bot.wait(self.C)
 
+            height = start_height + (end_height - start_height) * (i/times)
+            q_above_target, feasible = komo_paths.look_at_target(self.C, self.tracker[id], height=height)
+
+        self.bot.stop(self.C)
+        return True
 
 
     def run(self):
+        # Search markers
         search_path, feasible = komo_paths.search_path(self.C, verbose=True)
         if not feasible:
             return 1
         self.search(search_path)
-        self.improve_tracking(1, times=10)
-        self.bot.home(self.C)
-        approach_path, _ = komo_paths.approach_straight(self.C, 'marker_1')
-        self.bot.move(approach_path, [10])
+        # improve positions
+        for id in self.tracker.get_tracked_markers():
+            self.improve_tracking(id, times=10)
+
+        tracked_ids = self.tracker.get_tracked_markers()
+        # touch first marker
+        approach_marker = komo_paths.approach_marker(self.C, self.tracker.get_marker_names(tracked_ids[0]), show_result=True)
+        self.bot.move(approach_marker, [5])
+        # connect the following markers
+        connect_path = komo_paths.connect_markers(self.C, self.tracker.get_marker_names(tracked_ids), show_result=True)
+        self.bot.move(connect_path, [len(tracked_ids) * 2])
         self.C.view(True)
         self.bot.home(self.C)
         return 0
