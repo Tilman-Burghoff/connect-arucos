@@ -81,6 +81,7 @@ class FindAndTouchMarkers:
 
 
     def _teardown(self):
+        self.bot.stop(self.C)
         del self.tracker
         del self.bot
         del self.C
