@@ -43,8 +43,9 @@ class FindAndTouchMarkers:
     def search(self, search_path):
         self.bot.move(search_path, [20])
         self.tracker.position_smoothing = Smoothing.AVERAGE
+        visible = []
         while self.bot.getTimeToEnd() > 0:
-            self.bot.sync(self.C, 1, f'Searching Table\nVisible Ids: {visible}')
+            self.bot.sync(self.C, .1, f'Searching Table\nVisible Ids: {visible}')
             rgb, depth, points = self.bot.getImageDepthPcl('l_cameraWrist')
             visible = self.tracker.track_markers(rgb, points)
             self.pcl.setPointCloud(points, rgb)
@@ -79,30 +80,69 @@ class FindAndTouchMarkers:
         return True
 
 
+    def _teardown(self):
+        del self.tracker
+        del self.bot
+        del self.C
+
+
+    def _execute_with_teardown(func):
+        # a little hacky solution, to guarantee teardown is called
+        def wrapper(self, *args, **kwargs):
+            try:
+                exit_code = func(self, *args, **kwargs)
+            except Exception as e:
+                print(f"Encountered exception: {e}")
+                exit_code = 1
+            finally:
+                self._teardown()
+            return exit_code
+        return wrapper
+
+    
+    @_execute_with_teardown
     def run(self):
         # Search markers
         search_path, feasible = komo_paths.search_path(self.C, verbose=True)
         if not feasible:
             return 1
         self.search(search_path)
+
         # improve positions
         for id in self.tracker.get_tracked_markers():
             self.improve_tracking(id, times=10)
 
         tracked_ids = self.tracker.get_tracked_markers()
+        if tracked_ids == []:
+            print("No markers found")
+            return 1
+        tracked_ids.sort()
+
+        self.C.delFrame('pcl') # we no longer use the camera
+
         # touch first marker
-        approach_marker = komo_paths.approach_marker(self.C, self.tracker.get_marker_names(tracked_ids[0]), show_result=True)
+        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(tracked_ids[0]), show_result=True)
+        if not feasible:
+            print(f"Marker {tracked_ids[0]} not reachable.")
+            return 1
         self.bot.move(approach_marker, [5])
+
         # connect the following markers
-        connect_path = komo_paths.connect_markers(self.C, self.tracker.get_marker_names(tracked_ids), show_result=True)
+        connect_path, feasible = komo_paths.connect_markers(self.C, self.tracker.get_marker_names(tracked_ids), show_result=True)
+        if not feasible:
+            print(f"Path connecting markers not feasible.")
+            return 1
         self.bot.move(connect_path, [len(tracked_ids) * 2])
-        self.C.view(True)
+
+        # end
+        self.C.view(True, "Program finished, press key to return bot to home and terminate.")
         self.bot.home(self.C)
         return 0
 
 
 
 def main():
+
     program = FindAndTouchMarkers()
     return program.run()
 
