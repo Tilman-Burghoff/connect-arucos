@@ -110,12 +110,14 @@ class FindAndTouchMarkers:
 
 
     def apply_force(self, force=5):
-        # the robot is controlled (roughly) by
+        # The robot is controlled (roughly) by
         # tau = kp(q_des -q) + kd(q_dotdes -q_dot) + Mq_dodot
-        # q_des, q_dotdes are set by spline control.
-        # by choosing a large time horizon, we can assume
-        # q_dotdes \approx 0 and only care about setting q_des
-        # to that end we use tau = J^T f which yields
+        # (see https://github.com/MarcToussaint/botop/blob/master/src/Franka/franka.cpp).
+        # q_des, q_dotdes are set by spline control. 
+        # The python interface doesn't allow setting velocities, but
+        # by choosing a large time horizon, we can assume that
+        # q_dotdes \approx 0 and only care about setting q_des.
+        # To that end we use tau = J^T f which yields
         # q_des = (J^T f)/kp + q
         kp = self.get_kp()
         if kp is None:
