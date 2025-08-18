@@ -39,7 +39,7 @@ class FindAndTouchMarkers:
         self.bot.move(search_path, [20])
         while self.tracker[id] is None:
             self.bot.sync(self.C, .1, f'Searching for {id}')
-            rgb, depth, points = self.bot.getImageDepthPcl('l_cameraWrist')
+            rgb, _, points = self.bot.getImageDepthPcl('l_cameraWrist')
             self.tracker.track_markers(rgb, points)
             self.pcl.setPointCloud(points, rgb)
         
@@ -54,7 +54,7 @@ class FindAndTouchMarkers:
         visible = []
         while self.bot.getTimeToEnd() > 0:
             self.bot.sync(self.C, .1, f'Searching Table\nVisible Ids: {visible}')
-            rgb, depth, points = self.bot.getImageDepthPcl('l_cameraWrist')
+            rgb, _, points = self.bot.getImageDepthPcl('l_cameraWrist')
             visible = self.tracker.track_markers(rgb, points)
             self.pcl.setPointCloud(points, rgb)
             self.tracker.tag_markers()
@@ -110,16 +110,20 @@ class FindAndTouchMarkers:
 
 
     def apply_force(self, force=5):
-        # wrong, since we assume a proportional control
+        # the robot is controlled (roughly) by
+        # tau = kp(q_des -q) + kd(q_dotdes -q_dot) + Mq_dodot
+        # q_des, q_dotdes are set by spline control.
+        # by choosing a large time horizon, we can assume
+        # q_dotdes \approx 0 and only care about setting q_des
+        # to that end we use tau = J^T f which yields
+        # q_des = (J^T f)/kp + q
         kp = self.get_kp()
         if kp is None:
             return False
-        offset = force/kp
-
-        pose, J = self.C.eval(ry.FS.pose, ['l_gripper'])
-        pose[2] = pose[2] + offset # move z position into ground
-        q_target = np.linalg.pinv(J) @ pose
-        self.bot.moveTo(q_target)
+        _, J = self.C.eval(ry.FS.position, 'l_gripper')
+        tau = J[2] * force # we apply the force in z direction
+        q_target = self.bot.get_q() + tau / kp
+        self.bot.move(q_target, [10])
 
 
     def get_force(self):
@@ -183,20 +187,21 @@ class FindAndTouchMarkers:
         if not feasible:
             print(f"Marker {tracked_ids[0]} not reachable.")
             return 1
-        self.bot.move(approach_marker, [5])
+        self.bot.moveAutoTimed(approach_marker)
 
         # connect the following markers
         connect_path, feasible = komo_paths.connect_markers(self.C, self.tracker.get_marker_names(tracked_ids), show_result=True)
         if not feasible:
             print(f"Path connecting markers not feasible.")
             return 1
-        self.bot.move(connect_path, [len(tracked_ids) * 2])
+        self.bot.moveAutoTimed(connect_path)
 
         # end
         self.C.view(True, "Program finished, press key to return bot to home and terminate.")
         self.bot.home(self.C)
         return 0
     
+
     @_execute_with_teardown
     def run_touch(self, marker_id=1):
         # Search markers
@@ -219,7 +224,7 @@ class FindAndTouchMarkers:
         if not feasible:
             print(f"Marker is not reachable.")
             return 1
-        self.bot.move(approach_marker, [5])
+        self.bot.moveAutoTimed(approach_marker)
 
         self.apply_force()
 
