@@ -196,6 +196,7 @@ class FindAndTouchMarkers:
             print(f"Marker {tracked_ids[0]} not reachable.")
             return 1
         self.bot.moveAutoTimed(approach_marker)
+        self.bot.wait(self.C)
 
         # connect the following markers
         connect_path, feasible = komo_paths.connect_markers(self.C, self.tracker.get_marker_names(tracked_ids), show_result=True)
@@ -231,15 +232,16 @@ class FindAndTouchMarkers:
         self.C.delFrame('pcl') # we no longer use the camera
 
         # touch marker
-        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(marker_id), show_result=True)
+        approach_marker, feasible = komo_paths.approach_straight(self.C, "target", safety_dist=.001, verbose=True, show_result=True)#self.tracker.get_marker_names(marker_id), show_result=True)
         if not feasible:
             print(f"Marker is not reachable.")
             return 1
         self.bot.moveAutoTimed(approach_marker)
+        self.bot.wait(self.C)
 
         self.apply_force()
 
-        # end
+        # end   
         self.C.view(True, "Program finished, press key to return bot to home and terminate.")
         self.bot.home(self.C)
         return 0
