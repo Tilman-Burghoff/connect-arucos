@@ -6,8 +6,17 @@ from aruco_tracker import ArucoTracker, Smoothing
 import pprint
 import komo_paths
 import sys
+import matplotlib.pyplot as plt
+from enum import Enum
+
+class Programs(Enum):
+    TOUCH_MARKER = 0
+    CONNECT_MARKERS = 1
 
 USE_REAL_ROBOT = False
+PROGRAM = Programs.TOUCH_MARKER
+
+ry.params_add({'botsim/verbose': 0})
 
 class FindAndTouchMarkers:
     def __init__(self):
@@ -16,13 +25,12 @@ class FindAndTouchMarkers:
         self.C.addFile(ry.raiPath('scenarios/pandaSingle_camera.g'))
 
         self.bot = ry.BotOp(self.C, USE_REAL_ROBOT)
+        ry.params_print()
 
         self.pcl = self.C.addFrame('pcl', 'l_cameraWrist')
 
         # We use momentum because the first time a marker is seen the tracking is quite bad, but it improves quickly
         self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.MOMENTUM) 
-
-        self.C.addFrame("coords").setShape(ry.ST.marker, [.5])
 
         print(self.C.getFrameNames())
 
@@ -59,25 +67,66 @@ class FindAndTouchMarkers:
         # check whether marker is accessible
         q_above_target, feasible = komo_paths.look_at_target(self.C, self.tracker[id], height=start_height)
         if not feasible:
-            self.tracker.drop_marker(id)
-            return False
+            return False, []
+        
+        self.bot.moveTo(q_above_target[0])
+        self.bot.wait(self.C)
+
+        positions = [self.tracker[id]] # to track improvement
 
         for i in range(times):
-            self.bot.moveTo(q_above_target[0])
-            self.bot.sync(self.C, .1, f'Improving Marker {id} Position')
-
             rgb, _, points = self.bot.getImageDepthPcl('l_cameraWrist')
             self.tracker.track_markers(rgb, points)
             self.tracker.tag_markers()
             self.pcl.setPointCloud(points, rgb)
             time.sleep(0.1)
 
+            target = self.tracker[id]
+            positions += [target]
 
             height = start_height + (end_height - start_height) * (i/times)
-            q_above_target, feasible = komo_paths.look_at_target(self.C, self.tracker[id], height=height)
+            q_above_target, feasible = komo_paths.look_at_target(self.C, target, height=height)
+            self.bot.moveTo(q_above_target[0], overwrite=True)
+            self.bot.sync(self.C, .1, f'Improving Marker {id} Position')
 
         self.bot.stop(self.C)
-        return True
+        return True, positions
+    
+
+    def plot_improvement(self, positions):
+        positions = np.array(positions)
+        distance_to_last = np.linalg.norm(positions - positions[:,-1, :], axis=2)
+        avg_distance = np.mean(distance_to_last, axis=0)
+        plt.plot(avg_distance)
+        plt.xlabel("Iteration")
+        plt.ylabel("Distance to Last Position")
+        plt.title("Marker Position Improvement")
+        plt.show()
+
+
+    def get_kp(self):
+        # TODO
+        return None
+
+
+    def apply_force(self, force=5):
+        # wrong, since we assume a proportional control
+        kp = self.get_kp()
+        if kp is None:
+            return False
+        offset = force/kp
+
+        pose, J = self.C.eval(ry.FS.pose, ['l_gripper'])
+        pose[2] = pose[2] + offset # move z position into ground
+        q_target = np.linalg.pinv(J) @ pose
+        self.bot.moveTo(q_target)
+
+
+    def get_force(self):
+        tau = self.bot.get_tauExternal()
+        _, J = self.C.eval(ry.FS.position, ['l_gripper'])
+        force_z = np.linalg.pinv(J[2,:].T) @ tau
+        return force_z
 
 
     def _teardown(self):
@@ -102,16 +151,24 @@ class FindAndTouchMarkers:
 
     
     @_execute_with_teardown
-    def run(self):
+    def run_connect(self):
         # Search markers
         search_path, feasible = komo_paths.search_path(self.C, verbose=True)
         if not feasible:
+            print("Search path not feasible, check for obstructions")
             return 1
         self.search(search_path)
 
         # improve positions
+        all_positions = []
         for id in self.tracker.get_tracked_markers():
-            self.improve_tracking(id, times=10)
+            success, positions = self.improve_tracking(id, times=10)
+            if not success:
+                self.tracker.drop_marker(id)
+                continue
+            all_positions.append(positions)
+        
+        self.plot_improvement(all_positions)
 
         tracked_ids = self.tracker.get_tracked_markers()
         if tracked_ids == []:
@@ -139,15 +196,51 @@ class FindAndTouchMarkers:
         self.C.view(True, "Program finished, press key to return bot to home and terminate.")
         self.bot.home(self.C)
         return 0
+    
+    @_execute_with_teardown
+    def run_touch(self, marker_id=1):
+        # Search markers
+        search_path, feasible = komo_paths.search_path(self.C, verbose=True)
+        if not feasible:
+            print("Search path not feasible, check for obstructions")
+            return 1
+        self.search_for(marker_id, search_path)
+
+        # improve positions
+        success, _ = self.improve_tracking(marker_id, times=10)
+        if not success:
+            print("Marker position could not be observed from above")
+            return 1
+        
+        self.C.delFrame('pcl') # we no longer use the camera
+
+        # touch marker
+        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(marker_id), show_result=True)
+        if not feasible:
+            print(f"Marker is not reachable.")
+            return 1
+        self.bot.move(approach_marker, [5])
+
+        self.apply_force()
+
+        # end
+        self.C.view(True, "Program finished, press key to return bot to home and terminate.")
+        self.bot.home(self.C)
+        return 0
 
 
 
 def main():
-
     program = FindAndTouchMarkers()
-    return program.run()
+    match PROGRAM:
+        case Programs.TOUCH_MARKER:
+            return program.run_touch()
+        case Programs.CONNECT_MARKERS:
+            return program.run_connect()
+        case _:
+            print("Unknown program")
+            return 1
 
-    
 
 if __name__ == "__main__":
     sys.exit(main())
