@@ -1,14 +1,18 @@
+from enum import Enum
+
 import robotic as ry
 import numpy as np
 import cv2.aruco
-from enum import Enum
+
 
 class Smoothing(Enum):
     LAST = 0
     AVERAGE = 1
     MOMENTUM = 2
 
+
 aruco_6x6 = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_6X6_250)
+
 
 class ArucoTracker():
     """
@@ -89,7 +93,7 @@ class ArucoTracker():
             points: The 3D points corresponding to the RGB image as a [h,w,3] array.
 
         Returns:
-            List of ids of the detected markers.
+            List of ids of the markers visible in the image.
         """
         corners, ids, _ = cv2.aruco.detectMarkers(rgb, self.aruco_dict)
 

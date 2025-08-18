@@ -1,13 +1,14 @@
+import sys
 import time
+from enum import Enum
+
+import komo_paths
+from aruco_tracker import ArucoTracker, Smoothing
+
 import robotic as ry
 import numpy as np
-import cv2.aruco
-from aruco_tracker import ArucoTracker, Smoothing
-import pprint
-import komo_paths
-import sys
 import matplotlib.pyplot as plt
-from enum import Enum
+
 
 class Programs(Enum):
     TOUCH_MARKER = 0
@@ -15,8 +16,11 @@ class Programs(Enum):
 
 USE_REAL_ROBOT = False
 PROGRAM = Programs.TOUCH_MARKER
+MARKER_TO_TOUCH = 0 # Id of the marker used in Programs.TOUCH_MARKER
+
 
 ry.params_add({'botsim/verbose': 0})
+
 
 class FindAndTouchMarkers:
     def __init__(self):
@@ -37,15 +41,17 @@ class FindAndTouchMarkers:
 
     def search_for(self, id, search_path):
         self.bot.move(search_path, [20])
-        while self.tracker[id] is None:
+        while self.bot.getTimeToEnd() > 0:
             self.bot.sync(self.C, .1, f'Searching for {id}')
             rgb, _, points = self.bot.getImageDepthPcl('l_cameraWrist')
-            self.tracker.track_markers(rgb, points)
             self.pcl.setPointCloud(points, rgb)
-        
-        self.bot.stop(self.C)
-        self.tracker.tag_markers(ids=id)
-        self.C.view()
+            if id in self.tracker.track_markers(rgb, points):
+                self.bot.stop(self.C)
+                self.tracker.tag_markers(ids=id)
+                self.C.view()
+                return True
+            
+        return False
 
     
     def search(self, search_path):
@@ -205,13 +211,16 @@ class FindAndTouchMarkers:
     
 
     @_execute_with_teardown
-    def run_touch(self, marker_id=1):
-        # Search markers
+    def run_touch(self, marker_id):
+        # Search marker
         search_path, feasible = komo_paths.search_path(self.C, verbose=True)
         if not feasible:
             print("Search path not feasible, check for obstructions")
             return 1
-        self.search_for(marker_id, search_path)
+        
+        if not self.search_for(marker_id, search_path):
+            print("Marker was not found.")
+            return 1
 
         # improve positions
         success, _ = self.improve_tracking(marker_id, times=10)
@@ -236,12 +245,11 @@ class FindAndTouchMarkers:
         return 0
 
 
-
 def main():
     program = FindAndTouchMarkers()
     match PROGRAM:
         case Programs.TOUCH_MARKER:
-            return program.run_touch()
+            return program.run_touch(MARKER_TO_TOUCH)
         case Programs.CONNECT_MARKERS:
             return program.run_connect()
         case _:
