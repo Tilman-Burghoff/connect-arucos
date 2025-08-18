@@ -15,7 +15,7 @@ class Programs(Enum):
     CONNECT_MARKERS = 1
 
 USE_REAL_ROBOT = False
-PROGRAM = Programs.TOUCH_MARKER
+PROGRAM = Programs.CONNECT_MARKERS
 MARKER_TO_TOUCH = 0 # Id of the marker used in Programs.TOUCH_MARKER
 
 
@@ -29,14 +29,12 @@ class FindAndTouchMarkers:
         self.C.addFile(ry.raiPath('scenarios/pandaSingle_camera.g'))
 
         self.bot = ry.BotOp(self.C, USE_REAL_ROBOT)
-        ry.params_print()
+        # ry.params_print()
 
         self.pcl = self.C.addFrame('pcl', 'l_cameraWrist')
 
         # We use momentum because the first time a marker is seen the tracking is quite bad, but it improves quickly
         self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.MOMENTUM) 
-
-        print(self.C.getFrameNames())
 
 
     def search_for(self, id, search_path):
@@ -191,7 +189,7 @@ class FindAndTouchMarkers:
         self.C.delFrame('pcl') # we no longer use the camera
 
         # touch first marker
-        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(tracked_ids[0]), show_result=True)
+        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(tracked_ids[0])) 
         if not feasible:
             print(f"Marker {tracked_ids[0]} not reachable.")
             return 1
@@ -199,11 +197,12 @@ class FindAndTouchMarkers:
         self.bot.wait(self.C)
 
         # connect the following markers
-        connect_path, feasible = komo_paths.connect_markers(self.C, self.tracker.get_marker_names(tracked_ids), show_result=True)
+        connect_path, feasible = komo_paths.connect_points(self.C, self.tracker.get_marker_names(tracked_ids)) 
         if not feasible:
             print(f"Path connecting markers not feasible.")
             return 1
         self.bot.moveAutoTimed(connect_path)
+        self.bot.wait(self.C)
 
         # end
         self.C.view(True, "Program finished, press key to return bot to home and terminate.")

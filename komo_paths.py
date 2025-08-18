@@ -154,7 +154,7 @@ def connect_points(C: ry.Config, markers: list[str]):
         komo.addObjective([i+1], ry.FS.positionDiff, ["l_gripper", marker], ry.OT.eq, [1,1,0])
         komo.addObjective([i+1], ry.FS.jointState, [], ry.OT.eq, order=1)
         position = C.getFrame(marker).getPosition()[:2]
-        next_position = C.getFrame(marker).getPosition()[:2]
+        next_position = C.getFrame(next_marker).getPosition()[:2]
         line_vec = next_position - position
         projection = np.outer(line_vec, line_vec)/np.inner(line_vec, line_vec)
         orthogonal = np.eye(2) - projection
