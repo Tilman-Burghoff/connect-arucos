@@ -123,7 +123,7 @@ class ArucoTracker():
         for marker_id in ids:
             position = self.marker_positions.get(marker_id)
             if position is not None:
-                frame = C.addFrame(f"{name}_{marker_id}")
+                frame = self.C.addFrame(f"{name}_{marker_id}")
                 frame.setShape(shape, [.2])
                 frame.setPosition(position)
                 self.marker_names[marker_id] = f"{name}_{marker_id}"

@@ -14,9 +14,9 @@ class Programs(Enum):
     TOUCH_MARKER = 0
     CONNECT_MARKERS = 1
 
-USE_REAL_ROBOT = False
-PROGRAM = Programs.CONNECT_MARKERS
-MARKER_TO_TOUCH = 0 # Id of the marker used in Programs.TOUCH_MARKER
+USE_REAL_ROBOT = True
+PROGRAM = Programs.TOUCH_MARKER
+MARKER_TO_TOUCH = 1 # Id of the marker used in Programs.TOUCH_MARKER
 
 
 ry.params_add({'botsim/verbose': 0})
@@ -29,16 +29,17 @@ class FindAndTouchMarkers:
         self.C.addFile(ry.raiPath('scenarios/pandaSingle_camera.g'))
 
         self.bot = ry.BotOp(self.C, USE_REAL_ROBOT)
-        # ry.params_print()
+        ry.params_print()
+        print(ry.raiPath(""))
 
         self.pcl = self.C.addFrame('pcl', 'l_cameraWrist')
 
         # We use momentum because the first time a marker is seen the tracking is quite bad, but it improves quickly
-        self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.MOMENTUM) 
+        self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.LAST) 
 
 
     def search_for(self, id, search_path):
-        self.bot.move(search_path, [20])
+        self.bot.moveAutoTimed(search_path, maxVel=.3)
         while self.bot.getTimeToEnd() > 0:
             self.bot.sync(self.C, .1, f'Searching for {id}')
             rgb, _, points = self.bot.getImageDepthPcl('l_cameraWrist')
@@ -53,7 +54,7 @@ class FindAndTouchMarkers:
 
     
     def search(self, search_path):
-        self.bot.move(search_path, [20])
+        self.bot.moveAutoTimed(search_path, maxVel=.3)
         self.tracker.position_smoothing = Smoothing.AVERAGE
         visible = []
         while self.bot.getTimeToEnd() > 0:
@@ -92,6 +93,7 @@ class FindAndTouchMarkers:
             q_above_target, feasible = komo_paths.look_at_target(self.C, target, height=height)
             self.bot.moveTo(q_above_target[0], overwrite=True)
             self.bot.sync(self.C, .1, f'Improving Marker {id} Position')
+            self.tracker.position_smoothing = Smoothing.AVERAGE
 
         self.bot.stop(self.C)
         return True, positions
@@ -109,8 +111,10 @@ class FindAndTouchMarkers:
 
 
     def get_kp(self):
-        # TODO
-        return None
+        # TODO read kp from Franka/Kp_freq
+        kp_freq = np.array([20, 20, 20, 20, 10, 15, 10])
+        kp = kp_freq **2
+        return kp
 
 
     def apply_force(self, force=5):
@@ -126,16 +130,25 @@ class FindAndTouchMarkers:
         kp = self.get_kp()
         if kp is None:
             return False
-        _, J = self.C.eval(ry.FS.position, 'l_gripper')
+        y, J = self.C.eval(ry.FS.position, ['l_gripper'])
         tau = J[2] * force # we apply the force in z direction
-        q_target = self.bot.get_q() + tau / kp
-        self.bot.move(q_target, [10])
+        q = self.bot.get_q()
+        q_target = q + tau / kp
+        self.C.setJointState(q_target)
+        print(f'current pos: {y}, target pos: {self.C.eval(ry.FS.position, ["l_gripper"])[0]}')
+        self.C.view(True)
+        self.C.setJointState(q)
+        self.bot.move([q_target], [10])
+        while self.bot.getTimeToEnd() > 0:
+            self.bot.sync(self.C)
+            self.C.view(message=f'applying force, current force: {self.get_force()} N')
+    
 
 
     def get_force(self):
         tau = self.bot.get_tauExternal()
         _, J = self.C.eval(ry.FS.position, ['l_gripper'])
-        force_z = np.linalg.pinv(J[2,:].T) @ tau
+        force_z = (np.linalg.pinv(J.T) @ tau) [2]
         return force_z
 
 
@@ -223,15 +236,16 @@ class FindAndTouchMarkers:
             return 1
 
         # improve positions
-        success, _ = self.improve_tracking(marker_id, times=10)
+        success, _ = self.improve_tracking(marker_id, times=20)
         if not success:
             print("Marker position could not be observed from above")
             return 1
         
         self.C.delFrame('pcl') # we no longer use the camera
 
+        self.bot.home(self.C)
         # touch marker
-        approach_marker, feasible = komo_paths.approach_straight(self.C, "target", safety_dist=.001, verbose=True, show_result=True)#self.tracker.get_marker_names(marker_id), show_result=True)
+        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(marker_id), verbose=True)
         if not feasible:
             print(f"Marker is not reachable.")
             return 1
