@@ -107,7 +107,7 @@ def touch_point(C, target_name):
     return komo
 
 @_komo_wrapper
-def approach_straight(C, target_name, min_dist_final_approach=.2, safety_dist=.01):
+def approach_straight(C, target_name, min_dist_final_approach=.2, safety_dist=.01, z_overwrite=None):
     komo = ry.KOMO(C, 2, 10, 2, True)
     komo.addControlObjective([], 0, 1e-1)
     komo.addControlObjective([], 2, 1e0)
@@ -120,7 +120,11 @@ def approach_straight(C, target_name, min_dist_final_approach=.2, safety_dist=.0
     # be above goal
     komo.addObjective([0,1], ry.FS.positionDiff, [target_name,'l_gripper'], ry.OT.ineq, [0,0,1], [0,0,-min_dist_final_approach]) 
     # arrive at goal 
-    komo.addObjective([2], ry.FS.positionDiff, ['l_gripper', target_name], ry.OT.eq, [1], [0,0,safety_dist]) 
+    if z_overwrite is None:
+        komo.addObjective([2], ry.FS.positionDiff, ['l_gripper', target_name], ry.OT.eq, [1], [0,0,safety_dist]) 
+    else:
+        komo.addObjective([2], ry.FS.positionDiff, ['l_gripper', target_name], ry.OT.eq, [[1,0,0],[0,1,0]], [0]) 
+        komo.addObjective([2], ry.FS.position, ['l_gripper'], ry.OT.eq, [0,0,1], [0,0,z_overwrite + safety_dist])
     # keep xy aligned in final approach
     komo.addObjective([1,2], ry.FS.positionDiff, [target_name,'l_gripper'], ry.OT.eq, [[1, 0, 0],[0, 1, 0]]) 
 

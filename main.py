@@ -131,17 +131,17 @@ class FindAndTouchMarkers:
         if kp is None:
             return False
         y, J = self.C.eval(ry.FS.position, ['l_gripper'])
-        tau = J[2] * force # we apply the force in z direction
+        tau = J[2] * (-force) # we apply the force in neg z direction
         q = self.bot.get_q()
         q_target = q + tau / kp
-        self.C.setJointState(q_target)
-        print(f'current pos: {y}, target pos: {self.C.eval(ry.FS.position, ["l_gripper"])[0]}')
-        self.C.view(True)
-        self.C.setJointState(q)
-        self.bot.move([q_target], [10])
+        self.bot.move([q_target], [15])
         while self.bot.getTimeToEnd() > 0:
-            self.bot.sync(self.C)
-            self.C.view(message=f'applying force, current force: {self.get_force()} N')
+            real_force = self.get_force()
+            if np.isnan(real_force):
+                self.bot.sync(self.C)
+            else:
+                print(real_force)
+                self.bot.sync(self.C, viewMsg=f'Force: {real_force}')
     
 
 
@@ -245,7 +245,7 @@ class FindAndTouchMarkers:
 
         self.bot.home(self.C)
         # touch marker
-        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(marker_id), verbose=True)
+        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(marker_id), z_overwrite=0.615, safety_dist=0.001, verbose=True)
         if not feasible:
             print(f"Marker is not reachable.")
             return 1
