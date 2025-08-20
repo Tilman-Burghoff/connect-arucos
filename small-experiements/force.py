@@ -19,10 +19,13 @@ def get_force():
     return force_z
 
 
-
+# kp_freq and kd_ratio use default values set in botop/src/Franka/franka.cpp
+# possible TODO create binding for getting params and use that to read values
 kp_freq = np.array([20, 20, 20, 20, 10, 15, 10])
+kd_ratio = np.array([.6, .6, .4, .4, .1, .5, .1])
+
 kp = kp_freq **2
-kd = np.zeros(7) # TODO
+kd = 2 * kd_ratio * kp_freq
 force = 5
 time = 5
 
