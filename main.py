@@ -38,8 +38,18 @@ class FindAndTouchMarkers:
         self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.LAST) 
 
 
+    def _start_search(self, search_path):
+        # this is a little hack to make sure the camera is ready when search starts
+        # danger because this makes assumptions about search path (namely first 10 poses are used to move into position)
+        self.bot.moveAutoTimed(search_path[:10]) # move to search starting position
+        self.bot.getImageAndDepth('l_cameraWrist') # I assume this blocks execution until autoexposure is finished
+        self.bot.wait()
+        self.bot.moveAutoTimed(search_path[10:], maxVel=.3)
+
+
+
     def search_for(self, id, search_path):
-        self.bot.moveAutoTimed(search_path, maxVel=.3)
+        self._start_search(search_path)
         while self.bot.getTimeToEnd() > 0:
             self.bot.sync(self.C, .1, f'Searching for {id}')
             rgb, _, points = self.bot.getImageDepthPcl('l_cameraWrist')
@@ -54,7 +64,7 @@ class FindAndTouchMarkers:
 
     
     def search(self, search_path):
-        self.bot.moveAutoTimed(search_path, maxVel=.3)
+        self._start_search(search_path)
         self.tracker.position_smoothing = Smoothing.AVERAGE
         visible = []
         while self.bot.getTimeToEnd() > 0:
