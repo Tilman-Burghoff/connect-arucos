@@ -1,6 +1,7 @@
 import sys
 import time
 from enum import Enum
+from traceback import print_tb
 
 import komo_paths
 from aruco_tracker import ArucoTracker, Smoothing
@@ -14,7 +15,7 @@ class Programs(Enum):
     TOUCH_MARKER = 0
     CONNECT_MARKERS = 1
 
-USE_REAL_ROBOT = True
+USE_REAL_ROBOT = False
 PROGRAM = Programs.TOUCH_MARKER
 MARKER_TO_TOUCH = 1 # Id of the marker used in Programs.TOUCH_MARKER
 
@@ -29,8 +30,6 @@ class FindAndTouchMarkers:
         self.C.addFile(ry.raiPath('scenarios/pandaSingle_camera.g'))
 
         self.bot = ry.BotOp(self.C, USE_REAL_ROBOT)
-        ry.params_print()
-        print(ry.raiPath(""))
 
         self.pcl = self.C.addFrame('pcl', 'l_cameraWrist')
 
@@ -41,9 +40,9 @@ class FindAndTouchMarkers:
     def _start_search(self, search_path):
         # this is a little hack to make sure the camera is ready when search starts
         # danger because this makes assumptions about search path (namely first 10 poses are used to move into position)
-        self.bot.moveAutoTimed(search_path[:10]) # move to search starting position
+        self.bot.move(search_path[:10], [5]) # move to search starting position
         self.bot.getImageAndDepth('l_cameraWrist') # I assume this blocks execution until autoexposure is finished
-        self.bot.wait()
+        self.bot.wait(self.C)
         self.bot.moveAutoTimed(search_path[10:], maxVel=.3)
 
 
@@ -176,6 +175,9 @@ class FindAndTouchMarkers:
                 exit_code = func(self, *args, **kwargs)
             except Exception as e:
                 print(f"Encountered exception: {e}")
+                print("\nstacktrace:")
+                print_tb(e.__traceback__)
+                print()
                 exit_code = 1
             finally:
                 self._teardown()
