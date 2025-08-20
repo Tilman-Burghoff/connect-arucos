@@ -22,29 +22,29 @@ def get_force():
 
 kp_freq = np.array([20, 20, 20, 20, 10, 15, 10])
 kp = kp_freq **2
+kd = np.zeros(7) # TODO
 force = 5
-
+time = 5
 
 # The robot is controlled (roughly) by
 # tau = kp(q_des -q) + kd(q_dotdes -q_dot) + Mq_dodot
 # (see https://github.com/MarcToussaint/botop/blob/master/src/Franka/franka.cpp).
 # q_des, q_dotdes are set by spline control. 
-# The python interface doesn't allow setting velocities, but
-# by choosing a large time horizon, we can assume that
-# q_dotdes \approx 0 and only care about setting q_des.
-# To that end we use tau = J^T f which yields
-# q_des = (J^T f)/kp + q
+# We assume the gripper is in contact with a surface and therefore
+# q_dot \approx 0. That leaves q_dotdes \approx (q_des - d)/ T.
+# Finally, we use tau = J^T f which yields
+# q_des = (J^T f)/(kp + kd/T) + q
 
 print('applying force')
 y, J = C.eval(ry.FS.position, ['l_gripper'])
-tau = J[2] * force # we apply the force in z direction
+tau = J[2] * (-force) # we apply the force in z direction
 q = bot.get_q()
-q_target = q - tau / kp
+q_target = q + tau / (kp + kd / time)
 C.setJointState(q_target)
 print(f'current pos: {y}, target pos: {C.eval(ry.FS.position, ["l_gripper"])[0]}')
 C.view(True)
 C.setJointState(q)
-bot.move([q_target], [10])
+bot.move([q_target], [time])
 while bot.getTimeToEnd() > 0:
     bot.sync(C)
     f = get_force()
