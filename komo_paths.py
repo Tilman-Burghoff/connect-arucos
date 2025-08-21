@@ -3,7 +3,9 @@ import numpy as np
 import pprint
 
 def _komo_wrapper(komo_path):
-    def wrapper(C: ry.Config, *args, q_start=None, verbose=False, show_result=False, **kwargs):
+    def wrapper(C: ry.Config, *args, q_start=None, verbose=False, show_result=False, no_wrap=False, **kwargs):
+        if no_wrap:
+            return komo_path(C, *args, **kwargs)
         if q_start is not None:
             q_current = C.getJointState()
             C.setJointState(q_start)
@@ -76,6 +78,16 @@ def search_path(C):
 
     return komo
 
+
+
+@_komo_wrapper
+def search_path_orient_gripper(C):
+    komo = search_path(C, no_wrap=True)
+    komo.addObjective([1,3], ry.FS.scalarProductXY, ['world','l_gripper'], ry.OT.eq, [1])
+    komo.addObjective([4,6], ry.FS.scalarProductXY, ['world','l_gripper'], ry.OT.eq, [1])
+    return komo
+
+
 @_komo_wrapper
 def look_at_target(C, target, height):
     q0 = C.getJointState()
@@ -83,13 +95,34 @@ def look_at_target(C, target, height):
 
     above_target = target + np.array([0,0, height])
     komo.addObjective([], ry.FS.jointState, [], ry.OT.sos, [1e-1], q0) #cost: close to 'current state'
+
+    komo.addObjective([], ry.FS.accumulatedCollisions, [], ry.OT.eq, [1])
     komo.addObjective([], ry.FS.position, ['l_cameraWrist'], ry.OT.eq, np.eye(3), above_target) 
+    komo.addObjective([], ry.FS.jointLimits, [], ry.OT.ineq)
 
     # point camera downwards
-    komo.addObjective([1,6], ry.FS.scalarProductXZ, ['world','l_gripper'], ry.OT.eq, [1])
-    komo.addObjective([1,6], ry.FS.scalarProductYZ, ['world','l_gripper'], ry.OT.eq, [1])
+    komo.addObjective([], ry.FS.scalarProductXZ, ['world','l_gripper'], ry.OT.eq, [1])
+    komo.addObjective([], ry.FS.scalarProductYZ, ['world','l_gripper'], ry.OT.eq, [1])
+    komo.addObjective([], ry.FS.scalarProductXY, ['world','l_gripper'], ry.OT.eq, [1])
 
     return komo
+
+
+@_komo_wrapper
+def move_down(C, amount):
+    q0 = C.getJointState()
+    position, _ = C.eval(ry.FS.position, ['l_gripper'])
+    komo = ry.KOMO(C, 1, 1, 0, True)
+
+    target = position - np.array([0,0, amount])
+    komo.addObjective([], ry.FS.jointState, [], ry.OT.sos, [1e-1], q0) #cost: close to 'current state'
+
+    komo.addObjective([], ry.FS.position, ['l_gripper'], ry.OT.eq, np.eye(3), target) 
+    komo.addObjective([], ry.FS.jointLimits, [], ry.OT.ineq)
+
+    return komo
+
+
 
 
 @_komo_wrapper
@@ -140,7 +173,7 @@ def approach_straight(C, target_name, min_dist_final_approach=.2, safety_dist=.0
 
 
 @_komo_wrapper
-def connect_points(C: ry.Config, markers: list[str]):
+def connect_points(C: ry.Config, markers: list[str], safety_dist=.01, z_overwrite=None):
     komo = ry.KOMO(C, len(markers), 10, 1, True)
     komo.addControlObjective([], 0, 1e-1)
     komo.addControlObjective([], 1, 1)
@@ -149,7 +182,10 @@ def connect_points(C: ry.Config, markers: list[str]):
     komo.addObjective([], ry.FS.jointLimits, [], ry.OT.ineq)
 
     #keep in contact with table and pointed downwards
-    komo.addObjective([], ry.FS.positionDiff, ["l_gripper", markers[0]], ry.OT.eq, [0,0,1], [.01])
+    if z_overwrite is None:
+        komo.addObjective([], ry.FS.positionDiff, ["l_gripper", markers[0]], ry.OT.eq, [0,0,1], [safety_dist])
+    else:
+        komo.addObjective([], ry.FS.position, ["l_gripper"], ry.OT.eq, [0,0,1], [z_overwrite + safety_dist])
     komo.addObjective([], ry.FS.scalarProductXZ, ["table", "l_gripper"], ry.OT.eq)
     komo.addObjective([], ry.FS.scalarProductYZ, ["table", "l_gripper"], ry.OT.eq)
 
@@ -157,12 +193,12 @@ def connect_points(C: ry.Config, markers: list[str]):
     for i, (marker, next_marker) in enumerate(zip(markers[:-1], markers[1:])):
         komo.addObjective([i+1], ry.FS.positionDiff, ["l_gripper", marker], ry.OT.eq, [1,1,0])
         komo.addObjective([i+1], ry.FS.jointState, [], ry.OT.eq, order=1)
-        position = C.getFrame(marker).getPosition()[:2]
-        next_position = C.getFrame(next_marker).getPosition()[:2]
-        line_vec = next_position - position
+        position = C.getFrame(marker).getPosition()
+        next_position = C.getFrame(next_marker).getPosition()
+        line_vec = next_position[:2] - position[:2]  # we care only about the xy plane
         projection = np.outer(line_vec, line_vec)/np.inner(line_vec, line_vec)
         orthogonal = np.eye(2) - projection
-        target = np.concat([position, [0]]) 
+        target = position
         scale = np.hstack([orthogonal, np.zeros((2,1))])
         komo.addObjective([i+1,i+2], ry.FS.position, ["l_gripper"], ry.OT.eq, scale, target)
             

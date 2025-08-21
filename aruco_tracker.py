@@ -168,6 +168,10 @@ class ArucoTracker():
         """Returns the position of the marker with the given id
         if it was tracked and None otherwise."""
         return self.marker_positions.get(item, None)
+    
+
+    def __len__(self):
+        return len(self.marker_positions)
 
 
 
