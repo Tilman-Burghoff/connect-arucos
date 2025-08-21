@@ -2,40 +2,53 @@ import main
 import komo_paths
 import robotic as ry
 import numpy as np
+from aruco_tracker import Smoothing
 
 program = main.FindAndTouchMarkers()
-search_path, feasible = komo_paths.search_path_orient_gripper(program.C)
-program.search(search_path)
+C = program.C
+bot = program.bot
+tracker = program.tracker
+tracker.position_smoothing = Smoothing.LAST
 
 
-for id in program.tracker.get_tracked_markers():
-    success, positions = program.improve_tracking(id, times=20)
+while bot.getKeyPressed()!=ord('q'):
+    rgb, depth, points = bot.getImageDepthPcl('l_cameraWrist')
+    tracker.track_markers(rgb, points)
+    program.pcl.setPointCloud(points, rgb)
+    tracker.tag_markers()
+    bot.sync(C, .1, 'Find markers by moving the robot, press q when done.')
+
+
+tracker.position_smoothing = Smoothing.AVERAGE
+for id in tracker.get_tracked_markers():
+    success, _ = program.improve_tracking(id, times=20)
     if not success:
-        program.tracker.drop_marker(id)
+        tracker.drop_marker(id)
         continue
 
+
 real_coords = dict()
-for id in program.tracker.get_tracked_markers():
-    program.bot.home(program.C)
-    path, feas = komo_paths.approach_straight(program.C, f'marker_{id}', z_overwrite=.615)
+for id in tracker.get_tracked_markers():
+    bot.home(C)
+    path, feas = komo_paths.approach_straight(C, f'marker_{id}', z_overwrite=.615)
     if feas:
-        program.bot.moveAutoTimed(path)
-        program.bot.wait(program.C)
-    program.bot.hold(floating=True, damping=False)
+        bot.moveAutoTimed(path)
+        bot.wait(C)
+    bot.hold(floating=True, damping=False)
 
-    while program.bot.getKeyPressed()!=ord('q'):
-        program.bot.sync(program.C)
+    while bot.getKeyPressed()!=ord('q'):
+        bot.sync(C, viewMsg="Move gripper to marker, then press q.")
 
-    real_coords[id] = program.C.eval(ry.FS.position, ['l_gripper'])[0]
+    real_coords[id] = C.eval(ry.FS.position, ['l_gripper'])[0]
+
 
 avg_offset = np.zeros((3))
 
-
-for id in program.tracker.get_tracked_markers():
+for id in tracker.get_tracked_markers():
     real = real_coords[id]
-    measured = program.tracker[id]
+    measured = tracker[id]
     offset = real - measured
     print(f'Marker {id}, real coordinate {real}, measured coordinate {measured}, offset {offset}')
     avg_offset += offset
 
-print(f'average offset: {avg_offset / len(program.tracker)}')
+print(f'average offset: {avg_offset / len(tracker)}')

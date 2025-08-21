@@ -24,12 +24,12 @@ ry.params_add({'botsim/verbose': 0})
 
 
 class FindAndTouchMarkers:
-    def __init__(self):
+    def __init__(self, real_robot=False):
         self.C = ry.Config()
         print(ry.raiPath(''))
         self.C.addFile(ry.raiPath('scenarios/pandaSingle_camera.g'))
 
-        self.bot = ry.BotOp(self.C, USE_REAL_ROBOT)
+        self.bot = ry.BotOp(self.C, real_robot)
 
         self.pcl = self.C.addFrame('pcl', 'l_cameraWrist')
 
@@ -275,7 +275,7 @@ class FindAndTouchMarkers:
 
 
 def main():
-    program = FindAndTouchMarkers()
+    program = FindAndTouchMarkers(real_robot=USE_REAL_ROBOT)
     match PROGRAM:
         case Programs.TOUCH_MARKER:
             return program.run_touch(MARKER_TO_TOUCH)

@@ -103,8 +103,9 @@ def look_at_target(C, target, height):
     # point camera downwards
     komo.addObjective([], ry.FS.scalarProductXZ, ['world','l_gripper'], ry.OT.eq, [1])
     komo.addObjective([], ry.FS.scalarProductYZ, ['world','l_gripper'], ry.OT.eq, [1])
+    # align gripper coords with global coords, used for calibration
     komo.addObjective([], ry.FS.scalarProductXY, ['world','l_gripper'], ry.OT.eq, [1])
-
+    komo.addObjective([],ry.FS.scalarProductXX, ['world','l_gripper'], ry.OT.ineq, [-1])
     return komo
 
 
