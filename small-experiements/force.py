@@ -3,6 +3,7 @@ import numpy as np
 
 C = ry.Config()
 C.addFile(ry.raiPath('scenarios/pandaSingle_camera.g'))
+C.addFrame('test', 'l_cameraWrist').setShape(ry.ST.marker, [.1])
 
 bot = ry.BotOp(C, True)
 
@@ -26,7 +27,7 @@ kd_ratio = np.array([.6, .6, .4, .4, .1, .5, .1])
 
 kp = kp_freq **2
 kd = 2 * kd_ratio * kp_freq
-force = 5
+force = -5
 time = 5
 
 # The robot is controlled (roughly) by
@@ -40,12 +41,11 @@ time = 5
 
 print('applying force')
 y, J = C.eval(ry.FS.position, ['l_gripper'])
-tau = J[2] * (-force) # we apply the force in z direction
+tau = J[2] * (force) # we apply the force in z direction
 q = bot.get_q()
 q_target = q + tau / (kp + kd / time)
 C.setJointState(q_target)
 print(f'current pos: {y}, target pos: {C.eval(ry.FS.position, ["l_gripper"])[0]}')
-C.view(True)
 C.setJointState(q)
 bot.move([q_target], [time])
 while bot.getTimeToEnd() > 0:
@@ -53,6 +53,3 @@ while bot.getTimeToEnd() > 0:
     f = get_force()
     print(f)
     C.view(message=f'applying force, current force: {f} N')
-
-
-

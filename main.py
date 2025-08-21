@@ -15,9 +15,9 @@ class Programs(Enum):
     TOUCH_MARKER = 0
     CONNECT_MARKERS = 1
 
-USE_REAL_ROBOT = False
+USE_REAL_ROBOT = True
 PROGRAM = Programs.TOUCH_MARKER
-MARKER_TO_TOUCH = 1 # Id of the marker used in Programs.TOUCH_MARKER
+MARKER_TO_TOUCH = 14 # Id of the marker used in Programs.TOUCH_MARKER
 
 
 ry.params_add({'botsim/verbose': 0})
@@ -119,14 +119,16 @@ class FindAndTouchMarkers:
         plt.show()
 
 
-    def get_kp(self):
-        # TODO read kp from Franka/Kp_freq
+    def get_gains(self):
+        # kp_freq and kd_ratio use default values set in botop/src/Franka/franka.cpp
         kp_freq = np.array([20, 20, 20, 20, 10, 15, 10])
+        kd_ratio = np.array([.6, .6, .4, .4, .1, .5, .1])
         kp = kp_freq **2
-        return kp
+        kd = 2 * kd_ratio * kp_freq
+        return kp, kd
 
 
-    def apply_force(self, force=5):
+    def apply_force(self, z_force=-5, time=5):
         # The robot is controlled (roughly) by
         # tau = kp(q_des -q) + kd(q_dotdes -q_dot) + Mq_dodot
         # (see https://github.com/MarcToussaint/botop/blob/master/src/Franka/franka.cpp).
@@ -136,14 +138,15 @@ class FindAndTouchMarkers:
         # q_dotdes \approx 0 and only care about setting q_des.
         # To that end we use tau = J^T f which yields
         # q_des = (J^T f)/kp + q
-        kp = self.get_kp()
-        if kp is None:
-            return False
-        y, J = self.C.eval(ry.FS.position, ['l_gripper'])
-        tau = J[2] * (-force) # we apply the force in neg z direction
+        q_target, _ = komo_paths.move_down(self.C, 0.0025)
+        self.bot.moveTo(q_target[0])
+        self.bot.wait(self.C)
+        kp, kd = self.get_gains()
+        _, J = self.C.eval(ry.FS.position, ['l_gripper'])
+        tau = J[2] * z_force # we apply the force in neg z direction
         q = self.bot.get_q()
-        q_target = q + tau / kp
-        self.bot.move([q_target], [15])
+        q_target = q + tau / (kp + kd / time)
+        self.bot.move([q_target], [time])
         while self.bot.getTimeToEnd() > 0:
             real_force = self.get_force()
             if np.isnan(real_force):
@@ -151,7 +154,6 @@ class FindAndTouchMarkers:
             else:
                 print(real_force)
                 self.bot.sync(self.C, viewMsg=f'Force: {real_force}')
-    
 
 
     def get_force(self):
@@ -203,7 +205,7 @@ class FindAndTouchMarkers:
                 continue
             all_positions.append(positions)
         
-        self.plot_improvement(all_positions)
+        # self.plot_improvement(all_positions)
 
         tracked_ids = self.tracker.get_tracked_markers()
         if tracked_ids == []:
@@ -214,7 +216,7 @@ class FindAndTouchMarkers:
         self.C.delFrame('pcl') # we no longer use the camera
 
         # touch first marker
-        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(tracked_ids[0])) 
+        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(tracked_ids[0]), z_overwrite=0.615) 
         if not feasible:
             print(f"Marker {tracked_ids[0]} not reachable.")
             return 1
@@ -222,7 +224,7 @@ class FindAndTouchMarkers:
         self.bot.wait(self.C)
 
         # connect the following markers
-        connect_path, feasible = komo_paths.connect_points(self.C, self.tracker.get_marker_names(tracked_ids)) 
+        connect_path, feasible = komo_paths.connect_points(self.C, self.tracker.get_marker_names(tracked_ids), z_overwrite=0.615) 
         if not feasible:
             print(f"Path connecting markers not feasible.")
             return 1
