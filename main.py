@@ -35,7 +35,7 @@ class FindAndTouchMarkers:
         self.pcl = self.C.addFrame('pcl', 'l_cameraWrist')
 
         # We use momentum because the first time a marker is seen the tracking is quite bad, but it improves quickly
-        self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.FILTER) 
+        self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.FILTER)
 
 
     def _start_search(self, search_path):
@@ -121,9 +121,17 @@ class FindAndTouchMarkers:
 
 
     def get_gains(self):
-        # kp_freq and kd_ratio use default values set in botop/src/Franka/franka.cpp
-        kp_freq = np.array([20, 20, 20, 20, 10, 15, 10])
-        kd_ratio = np.array([.6, .6, .4, .4, .1, .5, .1])
+        try:
+            # We want to read out the current parameters. This requieres adding
+            # m.def("params_get", []() { return graph2dict(rai::params()); }, "returns dict of parameters");
+            # to robotic/rai/src/ry/module.cpp
+            params = ry.params_get()
+            kp_freq = np.array(params['Franka/Kp_freq'])
+            kd_ratio = np.array(params['Franka/Kd_ratio'])
+        except:
+            # as fallback we use default values set in botop/src/Franka/franka.cpp
+            kp_freq = np.array([20., 20., 20., 20., 10., 15., 10.])
+            kd_ratio = np.array([.6, .6, .4, .4, .1, .5, .1])
         kp = kp_freq **2
         kd = 2 * kd_ratio * kp_freq
         return kp, kd
@@ -136,7 +144,7 @@ class FindAndTouchMarkers:
         
         # 1:
         # the amount to move down is just a guess
-        q_target, _ = komo_paths.move_down(self.C, 0.0026)
+        q_target, _ = komo_paths.move_down(self.C, 0.0025)
         self.bot.moveTo(q_target[0])
         
         while self.bot.getTimeToEnd() > 0:
