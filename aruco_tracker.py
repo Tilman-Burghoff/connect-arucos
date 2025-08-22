@@ -8,7 +8,7 @@ import cv2.aruco
 class Smoothing(Enum):
     LAST = 0
     AVERAGE = 1
-    MOMENTUM = 2
+    FILTER = 2
 
 
 aruco_6x6 = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_6X6_250)
@@ -42,14 +42,14 @@ class ArucoTracker():
             camera_frame: str | ry.Frame = 'l_cameraWrist',
             marker_dict: cv2.aruco_Dictionary = aruco_6x6,
             position_smoothing: Smoothing = Smoothing.LAST,
-            momentum: float = 0.9
+            filter_alpha: float = 0.95
         ):
         self.C = C
         if type(camera_frame) is str:
             self.camera_frame = C.getFrame(camera_frame)
         self.aruco_dict = marker_dict
         self.position_smoothing = position_smoothing
-        self.momentum = momentum # TODO: better name for momentum?
+        self.filter_alpha = filter_alpha # TODO: better name for momentum?
         self.marker_visits = dict() # used to calculate the average
         self.marker_positions = dict()
         self.marker_names = dict()
@@ -80,8 +80,8 @@ class ArucoTracker():
             case Smoothing.AVERAGE:
                 self.marker_positions[id] = (self.marker_positions[id] * self.marker_visits[id] + position) / (self.marker_visits[id] + 1)
                 self.marker_visits[id] += 1
-            case Smoothing.MOMENTUM:
-                self.marker_positions[id] = self.momentum * self.marker_positions[id] + (1 - self.momentum) * position
+            case Smoothing.FILTER:
+                self.marker_positions[id] = self.filter_alpha * self.marker_positions[id] + (1 - self.filter_alpha) * position
 
     def track_markers(self, 
             rgb: np.ndarray, 

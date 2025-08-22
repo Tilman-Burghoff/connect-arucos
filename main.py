@@ -12,12 +12,13 @@ import matplotlib.pyplot as plt
 
 
 class Programs(Enum):
-    TOUCH_MARKER = 0
-    CONNECT_MARKERS = 1
+    TOUCH_AND_PUSH = 0
+    TOUCH_ALL = 1
+    CONNECT_MARKERS = 2
 
 USE_REAL_ROBOT = True
-PROGRAM = Programs.TOUCH_MARKER
-MARKER_TO_TOUCH = 14 # Id of the marker used in Programs.TOUCH_MARKER
+PROGRAM = Programs.TOUCH_AND_PUSH
+MARKER_TO_PUSH = 14 # Id of the marker used in Programs.TOUCH_AND_PUSH
 
 
 ry.params_add({'botsim/verbose': 0})
@@ -34,7 +35,7 @@ class FindAndTouchMarkers:
         self.pcl = self.C.addFrame('pcl', 'l_cameraWrist')
 
         # We use momentum because the first time a marker is seen the tracking is quite bad, but it improves quickly
-        self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.LAST) 
+        self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.FILTER) 
 
 
     def _start_search(self, search_path):
@@ -64,7 +65,6 @@ class FindAndTouchMarkers:
     
     def search(self, search_path):
         self._start_search(search_path)
-        self.tracker.position_smoothing = Smoothing.AVERAGE
         visible = []
         while self.bot.getTimeToEnd() > 0:
             self.bot.sync(self.C, .1, f'Searching Table\nVisible Ids: {visible}')
@@ -77,7 +77,9 @@ class FindAndTouchMarkers:
         self.C.view()
 
 
-    def improve_tracking(self, id, times, start_height=0.35, end_height=0.3) -> bool:
+    def improve_tracking(self, id, times, start_height=0.35, end_height=0.2) -> bool:
+        # min height for 640x360 is 0.15
+
         # check whether marker is accessible
         q_above_target, feasible = komo_paths.look_at_target(self.C, self.tracker[id], height=start_height)
         if not feasible:
@@ -102,7 +104,6 @@ class FindAndTouchMarkers:
             q_above_target, feasible = komo_paths.look_at_target(self.C, target, height=height)
             self.bot.moveTo(q_above_target[0], overwrite=True)
             self.bot.sync(self.C, .1, f'Improving Marker {id} Position')
-            self.tracker.position_smoothing = Smoothing.AVERAGE
 
         self.bot.stop(self.C)
         return True, positions
@@ -138,6 +139,7 @@ class FindAndTouchMarkers:
         # q_dotdes \approx 0 and only care about setting q_des.
         # To that end we use tau = J^T f which yields
         # q_des = (J^T f)/kp + q
+        print(self.C.eval(ry.FS.position, ['l_gripper'])[0])
         q_target, _ = komo_paths.move_down(self.C, 0.0025)
         self.bot.moveTo(q_target[0])
         self.bot.wait(self.C)
@@ -199,7 +201,7 @@ class FindAndTouchMarkers:
         # improve positions
         all_positions = []
         for id in self.tracker.get_tracked_markers():
-            success, positions = self.improve_tracking(id, times=10)
+            success, positions = self.improve_tracking(id, times=30)
             if not success:
                 self.tracker.drop_marker(id)
                 continue
@@ -215,8 +217,10 @@ class FindAndTouchMarkers:
 
         self.C.delFrame('pcl') # we no longer use the camera
 
+        self.C.view(True)
+
         # touch first marker
-        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(tracked_ids[0]), z_overwrite=0.615) 
+        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(tracked_ids[0]), z_overwrite=0.732, safety_dist=0.001) 
         if not feasible:
             print(f"Marker {tracked_ids[0]} not reachable.")
             return 1
@@ -224,7 +228,7 @@ class FindAndTouchMarkers:
         self.bot.wait(self.C)
 
         # connect the following markers
-        connect_path, feasible = komo_paths.connect_points(self.C, self.tracker.get_marker_names(tracked_ids), z_overwrite=0.615) 
+        connect_path, feasible = komo_paths.connect_points(self.C, self.tracker.get_marker_names(tracked_ids), z_overwrite=0.732, safety_dist=0.001) 
         if not feasible:
             print(f"Path connecting markers not feasible.")
             return 1
@@ -238,7 +242,51 @@ class FindAndTouchMarkers:
     
 
     @_execute_with_teardown
-    def run_touch(self, marker_id):
+    def run_touch_all(self):
+        # Search markers
+        search_path, feasible = komo_paths.search_path(self.C, verbose=True)
+        if not feasible:
+            print("Search path not feasible, check for obstructions")
+            return 1
+        self.search(search_path)
+
+        # improve positions
+        all_positions = []
+        for id in self.tracker.get_tracked_markers():
+            success, positions = self.improve_tracking(id, times=30)
+            if not success:
+                self.tracker.drop_marker(id)
+                continue
+            all_positions.append(positions)
+        
+        # self.plot_improvement(all_positions)
+
+        tracked_ids = self.tracker.get_tracked_markers()
+        if tracked_ids == []:
+            print("No markers found")
+            return 1
+        tracked_ids.sort()
+
+        self.C.delFrame('pcl') # we no longer use the camera
+
+        self.C.view(True)
+
+        for id in self.tracker.get_tracked_markers():
+            self.bot.home(self.C)
+            approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(id), z_overwrite=0.732, safety_dist=0.001) 
+            if not feasible:
+                print(f"Marker {id} not reachable.")
+            self.bot.moveAutoTimed(approach_marker)
+            self.bot.wait(self.C)
+
+        # end
+        self.C.view(True, "Program finished, press key to return bot to home and terminate.")
+        self.bot.home(self.C)
+        return 0
+
+
+    @_execute_with_teardown
+    def run_touch_and_push(self, marker_id):
         # Search marker
         search_path, feasible = komo_paths.search_path(self.C, verbose=True)
         if not feasible:
@@ -250,7 +298,7 @@ class FindAndTouchMarkers:
             return 1
 
         # improve positions
-        success, _ = self.improve_tracking(marker_id, times=20)
+        success, _ = self.improve_tracking(marker_id, times=50)
         if not success:
             print("Marker position could not be observed from above")
             return 1
@@ -259,7 +307,7 @@ class FindAndTouchMarkers:
 
         self.bot.home(self.C)
         # touch marker
-        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(marker_id), z_overwrite=0.615, safety_dist=0.001, verbose=True)
+        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(marker_id), z_overwrite=0.614, safety_dist=0.001, verbose=True)
         if not feasible:
             print(f"Marker is not reachable.")
             return 1
@@ -277,8 +325,10 @@ class FindAndTouchMarkers:
 def main():
     program = FindAndTouchMarkers(real_robot=USE_REAL_ROBOT)
     match PROGRAM:
-        case Programs.TOUCH_MARKER:
-            return program.run_touch(MARKER_TO_TOUCH)
+        case Programs.TOUCH_AND_PUSH:
+            return program.run_touch_and_push(MARKER_TO_PUSH)
+        case Programs.TOUCH_ALL:
+            return program.run_touch_all()
         case Programs.CONNECT_MARKERS:
             return program.run_connect()
         case _:
