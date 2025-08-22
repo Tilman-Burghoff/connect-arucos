@@ -4,13 +4,16 @@ import robotic as ry
 import numpy as np
 from aruco_tracker import Smoothing
 
-program = main.FindAndTouchMarkers()
+program = main.FindAndTouchMarkers(real_robot=True)
 C = program.C
 bot = program.bot
 tracker = program.tracker
 tracker.position_smoothing = Smoothing.LAST
 
 
+
+bot.getImageDepthPcl('l_cameraWrist')
+bot.hold(floating=True, damping=False)
 while bot.getKeyPressed()!=ord('q'):
     rgb, depth, points = bot.getImageDepthPcl('l_cameraWrist')
     tracker.track_markers(rgb, points)
