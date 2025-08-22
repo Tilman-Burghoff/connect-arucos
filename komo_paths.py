@@ -118,7 +118,7 @@ def move_down(C, amount):
     target = position - np.array([0,0, amount])
     komo.addObjective([], ry.FS.jointState, [], ry.OT.sos, [1e-1], q0) #cost: close to 'current state'
 
-    komo.addObjective([], ry.FS.position, ['l_gripper'], ry.OT.eq, np.eye(3), target) 
+    komo.addObjective([], ry.FS.position, ['l_gripper'], ry.OT.eq, [1e1], target) 
     komo.addObjective([], ry.FS.jointLimits, [], ry.OT.ineq)
 
     return komo
@@ -158,7 +158,8 @@ def approach_straight(C, target_name, min_dist_final_approach=.2, safety_dist=.0
         komo.addObjective([2], ry.FS.positionDiff, ['l_gripper', target_name], ry.OT.eq, [1], [0,0,safety_dist]) 
     else:
         komo.addObjective([2], ry.FS.positionDiff, ['l_gripper', target_name], ry.OT.eq, [[1,0,0],[0,1,0]], [0]) 
-        komo.addObjective([2], ry.FS.position, ['l_gripper'], ry.OT.eq, [0,0,1], [0,0,z_overwrite + safety_dist])
+        # we need to scale the next constraint to make sure the EE ends up close to the table
+        komo.addObjective([2], ry.FS.position, ['l_gripper'], ry.OT.eq, [0,0,1e1], [0,0,z_overwrite + safety_dist])
     # keep xy aligned in final approach
     komo.addObjective([1,2], ry.FS.positionDiff, [target_name,'l_gripper'], ry.OT.eq, [[1, 0, 0],[0, 1, 0]]) 
 

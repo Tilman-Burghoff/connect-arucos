@@ -77,7 +77,7 @@ class FindAndTouchMarkers:
         self.C.view()
 
 
-    def improve_tracking(self, id, times, start_height=0.35, end_height=0.2) -> bool:
+    def improve_tracking(self, id, times, start_height=0.25, end_height=0.18) -> bool:
         # min height for 640x360 is 0.15
 
         # check whether marker is accessible
@@ -130,6 +130,29 @@ class FindAndTouchMarkers:
 
 
     def apply_force(self, z_force=-5, time=5):
+        # this function contains two methods of applying force:
+        # 1. setting a point below the surface and solving the IK
+        # 2. computing the desired joint positions based on the PD-controller
+        
+        # 1:
+        # the amount to move down is just a guess
+        q_target, _ = komo_paths.move_down(self.C, 0.0026)
+        self.bot.moveTo(q_target[0])
+        
+        while self.bot.getTimeToEnd() > 0:
+            real_force = self.get_force()
+            if np.isnan(real_force):
+                self.bot.sync(self.C)
+            else:
+                print(real_force)
+                self.bot.sync(self.C, viewMsg=f'Force: {real_force}')
+
+        real_force = self.get_force()
+        print(real_force)
+        self.bot.sync(self.C, viewMsg=f'Force: {real_force}')
+        self.C.view(True)
+
+        # 2:
         # The robot is controlled (roughly) by
         # tau = kp(q_des -q) + kd(q_dotdes -q_dot) + Mq_dodot
         # (see https://github.com/MarcToussaint/botop/blob/master/src/Franka/franka.cpp).
@@ -139,10 +162,6 @@ class FindAndTouchMarkers:
         # q_dotdes \approx 0 and only care about setting q_des.
         # To that end we use tau = J^T f which yields
         # q_des = (J^T f)/kp + q
-        print(self.C.eval(ry.FS.position, ['l_gripper'])[0])
-        q_target, _ = komo_paths.move_down(self.C, 0.0025)
-        self.bot.moveTo(q_target[0])
-        self.bot.wait(self.C)
         kp, kd = self.get_gains()
         _, J = self.C.eval(ry.FS.position, ['l_gripper'])
         tau = J[2] * z_force # we apply the force in neg z direction
@@ -307,13 +326,13 @@ class FindAndTouchMarkers:
 
         self.bot.home(self.C)
         # touch marker
-        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(marker_id), z_overwrite=0.614, safety_dist=0.001, verbose=True)
+        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(marker_id), z_overwrite=0.614, safety_dist=0.0005, verbose=True)
         if not feasible:
             print(f"Marker is not reachable.")
             return 1
         self.bot.moveAutoTimed(approach_marker)
         self.bot.wait(self.C)
-
+        self.C.view(True)
         self.apply_force()
 
         # end   
