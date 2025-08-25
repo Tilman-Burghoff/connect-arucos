@@ -187,7 +187,7 @@ def connect_points(C: ry.Config, markers: list[str], safety_dist=.01, z_overwrit
     if z_overwrite is None:
         komo.addObjective([], ry.FS.positionDiff, ["l_gripper", markers[0]], ry.OT.eq, [0,0,1], [safety_dist])
     else:
-        komo.addObjective([], ry.FS.position, ["l_gripper"], ry.OT.eq, [0,0,1], [z_overwrite + safety_dist])
+        komo.addObjective([], ry.FS.position, ["l_gripper"], ry.OT.eq, [0,0,1e1], [z_overwrite + safety_dist])
     komo.addObjective([], ry.FS.scalarProductXZ, ["table", "l_gripper"], ry.OT.eq)
     komo.addObjective([], ry.FS.scalarProductYZ, ["table", "l_gripper"], ry.OT.eq)
 

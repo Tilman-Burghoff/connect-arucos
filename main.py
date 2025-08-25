@@ -17,8 +17,10 @@ class Programs(Enum):
     CONNECT_MARKERS = 2
 
 USE_REAL_ROBOT = True
-PROGRAM = Programs.TOUCH_AND_PUSH
+PROGRAM = Programs.CONNECT_MARKERS
 MARKER_TO_PUSH = 14 # Id of the marker used in Programs.TOUCH_AND_PUSH
+TABLE_HEIGHT = 0.614
+PEN_HEIGHT = 0.725 # z value to use when using a pen
 
 
 ry.params_add({'botsim/verbose': 0})
@@ -244,10 +246,12 @@ class FindAndTouchMarkers:
 
         self.C.delFrame('pcl') # we no longer use the camera
 
+        self.bot.home(self.C)
+
         self.C.view(True)
 
         # touch first marker
-        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(tracked_ids[0]), z_overwrite=0.732, safety_dist=0.001) 
+        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(tracked_ids[0]), z_overwrite=PEN_HEIGHT, safety_dist=0.001) 
         if not feasible:
             print(f"Marker {tracked_ids[0]} not reachable.")
             return 1
@@ -255,7 +259,7 @@ class FindAndTouchMarkers:
         self.bot.wait(self.C)
 
         # connect the following markers
-        connect_path, feasible = komo_paths.connect_points(self.C, self.tracker.get_marker_names(tracked_ids), z_overwrite=0.732, safety_dist=0.001) 
+        connect_path, feasible = komo_paths.connect_points(self.C, self.tracker.get_marker_names(tracked_ids), z_overwrite=PEN_HEIGHT, safety_dist=0.001) 
         if not feasible:
             print(f"Path connecting markers not feasible.")
             return 1
@@ -300,7 +304,7 @@ class FindAndTouchMarkers:
 
         for id in self.tracker.get_tracked_markers():
             self.bot.home(self.C)
-            approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(id), z_overwrite=0.732, safety_dist=0.001) 
+            approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(id), z_overwrite=PEN_HEIGHT, safety_dist=0.001) 
             if not feasible:
                 print(f"Marker {id} not reachable.")
             self.bot.moveAutoTimed(approach_marker)
@@ -334,7 +338,7 @@ class FindAndTouchMarkers:
 
         self.bot.home(self.C)
         # touch marker
-        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(marker_id), z_overwrite=0.614, safety_dist=0.0005, verbose=True)
+        approach_marker, feasible = komo_paths.approach_straight(self.C, self.tracker.get_marker_names(marker_id), z_overwrite=TABLE_HEIGHT, safety_dist=0.0005, verbose=True)
         if not feasible:
             print(f"Marker is not reachable.")
             return 1
