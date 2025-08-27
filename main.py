@@ -79,11 +79,11 @@ class FindAndTouchMarkers:
         self.C.view()
 
 
-    def improve_tracking(self, id, times, start_height=0.25, end_height=0.18) -> bool:
+    def improve_tracking(self, id, times, height=0.18) -> bool:
         # min height for 640x360 is 0.15
 
         # check whether marker is accessible
-        q_above_target, feasible = komo_paths.look_at_target(self.C, self.tracker[id], height=start_height)
+        q_above_target, feasible = komo_paths.look_at_target(self.C, self.tracker[id], height=height)
         if not feasible:
             return False, []
         
@@ -92,6 +92,7 @@ class FindAndTouchMarkers:
 
         positions = [self.tracker[id]] # to track improvement
 
+        self.bot.hold()
         for i in range(times):
             rgb, _, points = self.bot.getImageDepthPcl('l_cameraWrist')
             self.tracker.track_markers(rgb, points)
@@ -102,10 +103,6 @@ class FindAndTouchMarkers:
             target = self.tracker[id]
             positions += [target]
 
-            height = start_height + (end_height - start_height) * (i/times)
-            q_above_target, feasible = komo_paths.look_at_target(self.C, target, height=height)
-            self.bot.moveTo(q_above_target[0], overwrite=True)
-            self.bot.sync(self.C, .1, f'Improving Marker {id} Position')
 
         self.bot.stop(self.C)
         return True, positions
