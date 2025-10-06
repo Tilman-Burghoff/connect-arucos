@@ -17,10 +17,10 @@ class Programs(Enum):
     CONNECT_MARKERS = 2
 
 USE_REAL_ROBOT = True
-PROGRAM = Programs.CONNECT_MARKERS
-MARKER_TO_PUSH = 14 # Id of the marker used in Programs.TOUCH_AND_PUSH
-TABLE_HEIGHT = 0.614
-PEN_HEIGHT = 0.725 # z value to use when using a pen
+PROGRAM = Programs.TOUCH_AND_PUSH
+MARKER_TO_PUSH = 6 # Id of the marker used in Programs.TOUCH_AND_PUSH
+TABLE_HEIGHT = 0.616
+PEN_HEIGHT = TABLE_HEIGHT + 0.01#0.725 # z value to use when using a pen
 
 
 ry.params_add({'botsim/verbose': 0})
@@ -37,7 +37,7 @@ class FindAndTouchMarkers:
         self.pcl = self.C.addFrame('pcl', 'l_cameraWrist')
 
         # We use momentum because the first time a marker is seen the tracking is quite bad, but it improves quickly
-        self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.FILTER)
+        self.tracker = ArucoTracker(self.C, position_smoothing = Smoothing.FILTER, filter_alpha=0.9)
 
 
     def _start_search(self, search_path):
@@ -143,7 +143,7 @@ class FindAndTouchMarkers:
         
         # 1:
         # the amount to move down is just a guess
-        q_target, _ = komo_paths.move_down(self.C, 0.0025)
+        '''q_target, _ = komo_paths.move_down(self.C, 0.0025)
         self.bot.moveTo(q_target[0])
         
         while self.bot.getTimeToEnd() > 0:
@@ -158,7 +158,7 @@ class FindAndTouchMarkers:
         print(real_force)
         self.bot.sync(self.C, viewMsg=f'Force: {real_force}')
         self.C.view(True)
-
+        '''
         # 2:
         # The robot is controlled (roughly) by
         # tau = kp(q_des -q) + kd(q_dotdes -q_dot) + Mq_dodot

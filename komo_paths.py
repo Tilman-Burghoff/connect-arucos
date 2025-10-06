@@ -104,8 +104,8 @@ def look_at_target(C, target, height):
     komo.addObjective([], ry.FS.scalarProductXZ, ['world','l_gripper'], ry.OT.eq, [1])
     komo.addObjective([], ry.FS.scalarProductYZ, ['world','l_gripper'], ry.OT.eq, [1])
     # align gripper coords with global coords, used for calibration
-    komo.addObjective([], ry.FS.scalarProductXY, ['world','l_gripper'], ry.OT.eq, [1])
-    komo.addObjective([],ry.FS.scalarProductXX, ['world','l_gripper'], ry.OT.ineq, [-1])
+    #komo.addObjective([], ry.FS.scalarProductXY, ['world','l_gripper'], ry.OT.eq, [1])
+    #komo.addObjective([],ry.FS.scalarProductXX, ['world','l_gripper'], ry.OT.ineq, [-1])
     return komo
 
 
@@ -155,13 +155,13 @@ def approach_straight(C, target_name, min_dist_final_approach=.2, safety_dist=.0
     komo.addObjective([0,1], ry.FS.positionDiff, [target_name,'l_gripper'], ry.OT.ineq, [0,0,1], [0,0,-min_dist_final_approach]) 
     # arrive at goal 
     if z_overwrite is None:
-        komo.addObjective([2], ry.FS.positionDiff, ['l_gripper', target_name], ry.OT.eq, [1], [0,0,safety_dist]) 
+        komo.addObjective([2], ry.FS.positionDiff, ['l_gripper', target_name], ry.OT.eq, [1e1], [0,0,safety_dist]) 
     else:
         komo.addObjective([2], ry.FS.positionDiff, ['l_gripper', target_name], ry.OT.eq, [[1,0,0],[0,1,0]], [0]) 
         # we need to scale the next constraint to make sure the EE ends up close to the table
         komo.addObjective([2], ry.FS.position, ['l_gripper'], ry.OT.eq, [0,0,1e1], [0,0,z_overwrite + safety_dist])
     # keep xy aligned in final approach
-    komo.addObjective([1,2], ry.FS.positionDiff, [target_name,'l_gripper'], ry.OT.eq, [[1, 0, 0],[0, 1, 0]]) 
+    komo.addObjective([1,2], ry.FS.positionDiff, [target_name,'l_gripper'], ry.OT.eq, [[1e1, 0, 0],[0, 1e1, 0]]) 
 
     # orientation
     # orient gripper to point downwards before last approach

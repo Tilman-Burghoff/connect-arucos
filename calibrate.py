@@ -21,11 +21,11 @@ while bot.getKeyPressed()!=ord('q'):
     tracker.tag_markers()
     bot.sync(C, .1, 'Find markers by moving the robot, press q when done.')
 
-
-tracker.position_smoothing = Smoothing.AVERAGE
+tracker.position_smoothing = Smoothing.FILTER
 for id in tracker.get_tracked_markers():
-    success, _ = program.improve_tracking(id, times=20)
+    success, _ = program.improve_tracking(id, times=50)
     if not success:
+        print(f'ignoring marker {id}')
         tracker.drop_marker(id)
         continue
 
@@ -33,7 +33,7 @@ for id in tracker.get_tracked_markers():
 real_coords = dict()
 for id in tracker.get_tracked_markers():
     bot.home(C)
-    path, feas = komo_paths.approach_straight(C, f'marker_{id}', z_overwrite=.615)
+    path, feas = komo_paths.approach_straight(C, f'marker_{id}', z_overwrite=.62)
     if feas:
         bot.moveAutoTimed(path)
         bot.wait(C)
